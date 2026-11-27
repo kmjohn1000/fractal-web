@@ -32,17 +32,21 @@ const setPower = async (page, v) => {
 };
 const toolbarTop = (page) => page.evaluate(() => document.getElementById("fractalControls").getBoundingClientRect().top);
 
-test("the slider shows on Multibrot³ only, and the toolbar keeps its height", async ({ page }) => {
+test("the slider shows on Multibrot³ only, on its own line below detail, and the toolbar returns to its height", async ({ page }) => {
   await open(page);
   const heightMandelbrot = await toolbarTop(page);
   await expect(page.locator("#powerField")).toBeHidden();
   await page.evaluate(() => window["__vt"].fractal("Multibrot³", 0));
   await settle(page);
   await expect(page.locator("#powerField")).toBeVisible();
-  expect(await toolbarTop(page)).toBe(heightMandelbrot);
+  // Its own row: below the detail slider, not beside it, and the toolbar grows by that row.
+  const [detail, power] = await page.evaluate(() => ["iterField", "powerField"].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; }));
+  expect(power.top).toBeGreaterThanOrEqual(detail.bottom - 1);
+  expect(await toolbarTop(page)).toBeLessThan(heightMandelbrot);
   await page.evaluate(() => window["__vt"].fractal("Mandelbrot", 0));
   await settle(page);
   await expect(page.locator("#powerField")).toBeHidden();
+  expect(await toolbarTop(page)).toBe(heightMandelbrot);
   expect(pageErrors).toEqual([]);
 });
 

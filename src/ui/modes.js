@@ -36,7 +36,6 @@ export const powerText = (p) => (Number.isInteger(p) ? String(p) : p.toFixed(2))
 export function syncPowerUi() {
   const has = !!FRACTAL_CONFIGS[currentName].powerSlider;
   els.powerField.classList.toggle("hidden", !has);
-  els.powerField.parentElement.classList.toggle("hasPower", has && !els.iterField.classList.contains("hidden"));
   els.powerSlider.value = mainState.power;
   els.powerVal.textContent = powerText(mainState.power);
 }
