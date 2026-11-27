@@ -677,10 +677,7 @@
     color: rgba(235,235,245,0.6);
   }
 
-  /* With the power slider shown (Multibrot), "detail" and "power" share the one slider row, half each, so the toolbar
-     keeps its height and the picture its size. */
-  #fractalControls.hasPower label.field { flex: 1 1 calc(50% - 6px); min-width: 0; }
-  #fractalControls.hasPower label.field input[type=range] { min-width: 0; }
+  /* The Multibrot's power slider gets its own row below "detail" (like any label.field). */
   #powerField .val { min-width: 2.4rem; text-align: right; font: 0.75rem ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
 
   button {
