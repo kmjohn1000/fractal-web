@@ -229,6 +229,31 @@ privacy-label change.
 Help people find beautiful places, and give them more ways to see them.
 Buffalo/Lambda first (quick win; Celtic is done, 1.16.0); distance estimation before zoom-to-minibrot.
 
+- [ ] Four ideas from reading jacobEwing/C-Mandelbrot (2026-11-29; ideas
+      only, no code taken: that repo is GPL-3.0; not approved, not started):
+  - [ ] **Escape-test shapes.** Besides the circle |z|² > R², let the escape
+        test be a square (max(|x|,|y|)), a diamond (|x|+|y|), a cross
+        (|x²−y²|) or the product x²·y², against a radius slider. Changes the
+        banding into boxy or cross shapes on any escape-time fractal. A new
+        `#ifdef` shader variant so the default programs stay pixel-identical
+        (as the Multibrot power slider did); shallow zoom only, since the
+        deep paths (perturbation, BLA) assume the circular bailout.
+  - [ ] **Re-iteration after escape ("depth").** When a point escapes, start
+        the iteration again with the escape displacement (z − c) as the new
+        c, up to N times, and sum the counts. A layered picture unlike any
+        style now. A loop in the shader and a slider; shallow zoom only.
+  - [ ] **XOR colour style.** Colour from the bitwise XOR of the escape
+        displacement's x and y, scaled to integers: a blocky, crystalline
+        texture. A new colour style (tier 3 checks, the float64 oracle
+        mirror in `scripts/oracle/oracle.py`); check for shimmer at high
+        resolution and in the hi-res export.
+  - [ ] **An exported PNG carries its view.** Write the share-link text into
+        a PNG text chunk (tEXt/iTXt) when exporting; opening the image in
+        the app (drag and drop or a file picker on the web; Photos, Files
+        or the share sheet in the iOS app) restores the view. The chunk
+        survives AirDrop, email and Files, not apps that re-compress images.
+        Writing is small (the export path builds the file); reading needs a
+        file picker on the web and native import code in the app.
 - [ ] Replace the sheets' "Done" text button with a traditional close "x"
       (user idea 2026-11-29; not approved, not started). Two places draw it:
       the Places sheet (`src/ui/places-sheet.js`, the `.done` button) and the
