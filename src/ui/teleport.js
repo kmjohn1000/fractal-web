@@ -9,11 +9,11 @@ import { FRACTAL_CONFIGS, fractalLabel } from "../core/configs.js?v=1.81.0";
 import { announce } from "../fractals/chaos-run.js?v=1.81.0";
 import { suggestedMaxIter, viewFromBounds } from "../fractals/fractal-defs.js?v=1.81.0";
 import { TELEPORT_DESTINATIONS } from "../fractals/places.js?v=1.81.0";
-import { applyAutoIter, currentName, dualActive, els, mainCanvasAspect, mainRenderer, mainState, mode, pushHistory, setActivePane } from "../core/state.js?v=1.81.0";
+import { applyAutoIter, currentName, dualActive, els, juliaState, mainCanvasAspect, mainRenderer, mainState, mode, pushHistory, setActivePane } from "../core/state.js?v=1.81.0";
 import { applyDefaultColormap, markInteracting } from "../core/state-colors.js?v=1.81.0";
 import { renderAll } from "../render/render-layout.js?v=1.81.0";
 import { exactFromPlace, normalizeAngle, setCenter } from "../core/view-math.js?v=1.81.0";
-import { selectFractal } from "./modes.js?v=1.81.0";
+import { selectFractal, syncPowerUi } from "./modes.js?v=1.81.0";
 import { prefersReducedMotion, showHud } from "./compass-ui.js?v=1.81.0";
 import { cancelFlightBlend, landFlightBlend, startCrossfade, startFlightBlend } from "../render/flight-blend.js?v=1.81.0";
 import { closeDiveMenu, consumeDiveLongPress, diveStyle } from "./dive-style.js?v=1.81.0";
@@ -162,6 +162,14 @@ export function flyTo(st, d, target, landingIndex, spinSign, style = diveStyle) 
   let turn = d.rotation === undefined ? 0 : normalizeAngle(d.rotation - r0);
   if (d.rotation !== undefined) target.rotation = d.rotation;
   pushHistory("main");
+  // A place belongs to one exponent: the named places and the way home are the fractal's own (Multibrot³: 3). With the
+  // Multibrot slider moved, the flight sets it back (both panes, the slider and its readout), or the place would land
+  // drawn for another power.
+  const config = FRACTAL_CONFIGS[currentName];
+  if (config.powerSlider && st.power !== config.power) {
+    for (const pane of [st, juliaState]) if (pane) pane.power = config.power;
+    syncPowerUi();
+  }
   // Places are drawn the way the fractal opens: a Burning Ship view that
   // came from a link made before 1.44.0 (flipY off, masts down) takes the
   // upright picture here, the mirror changing at takeoff (Back restores it).
