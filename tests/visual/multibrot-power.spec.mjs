@@ -4,7 +4,7 @@
 // height. Plain behavior checks, no screenshots. Run through `npm run test:visual`.
 import { test, expect } from "@playwright/test";
 
-/* global mainState, juliaState, buildShareHash */
+/* global mainState, juliaState, buildShareHash, TELEPORT_DESTINATIONS, flyToPlace */
 
 const DRIVER = new URL("../driver.js", import.meta.url).pathname;
 
@@ -72,6 +72,20 @@ test("an untouched view re-fits to the exponent; a moved one stays where it is",
   const moved = await page.evaluate(() => ({ cx: mainState.cx, scale: mainState.scale }));
   await setPower(page, 4);
   expect(await page.evaluate(() => ({ cx: mainState.cx, scale: mainState.scale }))).toEqual(moved);
+});
+
+// A named place is made for power 3: flying to one sets the exponent back to it (both panes, the slider and the readout),
+// whatever the slider was moved to.
+test("a named place sets the exponent back to 3", async ({ page }) => {
+  await openMultibrot(page);
+  const i = await page.evaluate(() => TELEPORT_DESTINATIONS.findIndex((d) => d.fractal === "Multibrot³"));
+  await setPower(page, 4.5);
+  await page.evaluate((n) => flyToPlace(n), i);
+  expect(await page.evaluate(() => [mainState.power, juliaState ? juliaState.power : 3])).toEqual([3, 3]);
+  await expect(page.locator("#powerSlider")).toHaveValue("3");
+  await expect(page.locator("#powerVal")).toHaveText("3");
+  await settle(page);
+  expect(pageErrors).toEqual([]);
 });
 
 test("the share link carries the exponent only when it is not 3, and restores it", async ({ page }) => {
