@@ -229,6 +229,16 @@ privacy-label change.
 Help people find beautiful places, and give them more ways to see them.
 Buffalo/Lambda first (quick win; Celtic is done, 1.16.0); distance estimation before zoom-to-minibrot.
 
+- [ ] Replace the sheets' "Done" text button with a traditional close "x"
+      (user idea 2026-11-29; not approved, not started). Two places draw it:
+      the Places sheet (`src/ui/places-sheet.js`, the `.done` button) and the
+      Color sheet (`src/ui/color-sheet.js`, the `.done` button), styled in
+      `index.html` and tinted by `src/ui/accent.js`. An icon button with
+      `aria-label="Close"`, a 44 px touch target, the same place in each
+      sheet. The first-run tour's last step also says "Done" (`tourNextBtn`
+      in `src/ui/first-run-tour.js`): that one ends a sequence, not a sheet,
+      so decide whether it changes too. Specs that click or read "Done" need
+      updating.
 - [ ] Move "Show whole shape" (`resetBtn` and the five vector-mode twins in
       `index.html`) off the toolbar into a "more" menu (user idea 2026-11-18;
       not approved, not started). It is rarely used. No such menu exists yet,
