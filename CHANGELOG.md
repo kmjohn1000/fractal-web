@@ -7,6 +7,7 @@ Newest version at the top. See CLAUDE.md for when and how to bump.
 - Fixed: picking a Multibrot³ place (or Go) with the power slider moved now sets the power back to 3, which the places are made for; they used to land drawn for the other power.
 - Fixed: a finger the system forgot to lift no longer turns the next one-finger drag into a pinch or twist.
 - Fixed: the rating request no longer appears on top of the first-run tour; it waits for the next good moment after the tour.
+- Fixed: the info card named the colour style twice and showed two scales that didn't agree; the style is now named once, and the scale bar is the only scale.
 
 ## 1.81.0 — 2026-11-22
 Everything since 1.80.0. This entry replaces the working versions 1.80.1 to 1.88.4 (2026-11-08 to 2026-11-21), which were renumbered into it on 2026-11-22; notes in the code and in commit messages that name those versions mean this one.

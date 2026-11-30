@@ -63,7 +63,7 @@ export function setHud(name, plainParts, { unitsPerPx = 0, center = "", tech = "
   }
   els.hudCenter.textContent = center;
   els.hudCenter.classList.toggle("hidden", !center);
-  // Each item is kept whole (nowrap) so a narrow card breaks between "scale: 2.7" and "maxIter: 300", never inside one
+  // Each item is kept whole (nowrap) so a narrow card breaks between "maxIter: 300" and "precision: float32", never inside one
   // ("precision:" alone on a line); the spaces between them stay text, so the card reads as it always did.
   els.hudStats.replaceChildren(...tech.split(/( {2,})/).filter(Boolean).map((piece) => {
     if (/^ +$/.test(piece)) return document.createTextNode(piece);
@@ -232,7 +232,9 @@ export function updateHud(deepPath) {
   ], {
     unitsPerPx: unitsPerCssPx(s.scale, mainRenderer.canvas),
     center: f.center,
-    tech: `scale: ${f.scale}   ${iterText}   precision: ${precision}${styleHud.tech}`,
+    // No "scale:" item: the scale bar above says how big the view is ("10⁻²⁸ across"), and the view's half-height
+    // beside it read as a second scale that disagreed with it (user, 2026-11-30).
+    tech: `${iterText}   precision: ${precision}${styleHud.tech}`,
     learn: learnMore(label, FRACTAL_CONFIGS[currentName].wiki),
   });
 }
@@ -250,7 +252,10 @@ export function colorStyleHud(s) {
   const palette = COLORMAPS[colormapIndex].name;
   const look = density === 1 && offset === 0 ? COLOR_LOOKS.find((l) => l.style === id && lookPalette(l) === palette) : null;
   const label = COLOR_STYLES.find((c) => c.id === id).label;
-  const tech = [id !== "smooth" ? `style: ${label}` : "", density !== 1 ? `repeat: ${bandsText(density)}` : "", offset !== 0 ? `shift: ${shiftText(offset)}` : ""]
+  // The plain line names the style already ("Custom: Stripes, Plasma", or a Look called after its style, "Edge
+  // glow"), so the technical line repeats it only under a Look named otherwise (user, 2026-11-30: it was on twice).
+  const named = !look || look.label === label;
+  const tech = [id !== "smooth" && !named ? `style: ${label}` : "", density !== 1 ? `repeat: ${bandsText(density)}` : "", offset !== 0 ? `shift: ${shiftText(offset)}` : ""]
     .filter(Boolean).join("   ");
   return { plain: look ? look.label : `Custom: ${label}, ${palette}`, tech: tech ? `   ${tech}` : "" };
 }
