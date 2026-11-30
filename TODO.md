@@ -229,6 +229,16 @@ privacy-label change.
 Help people find beautiful places, and give them more ways to see them.
 Buffalo/Lambda first (quick win; Celtic is done, 1.16.0); distance estimation before zoom-to-minibrot.
 
+- [ ] **Lit styles on Newton and Nova** (idea 2026-11-30, from a picture the
+      user shared: a Nova-style zoom with satin shading, chains of beads along
+      the basin edges, lavender, copper and steel). Newton and Nova keep their
+      own coloring and take no Looks today. Give them a smooth convergence
+      count: the step n plus a fraction from how fast |z_n − z_{n−1}| shrinks
+      at the end, continuous across the bands as the escape-time smooth count
+      is. Then Relief and Metal can light its gradient, as they do the
+      escape-time count. A new `#ifdef` variant so the default Newton/Nova
+      programs stay pixel-identical; a float64 mirror in the oracle; deep
+      Newton (the fixed-point path) last, or never.
 - [ ] Four ideas from reading jacobEwing/C-Mandelbrot (2026-11-29; ideas
       only, no code taken: that repo is GPL-3.0; not approved, not started):
   - [ ] **Escape-test shapes.** Besides the circle |z|² > R², let the escape
