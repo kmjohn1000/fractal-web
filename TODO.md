@@ -254,6 +254,18 @@ Buffalo/Lambda first (quick win; Celtic is done, 1.16.0); distance estimation be
         survives AirDrop, email and Files, not apps that re-compress images.
         Writing is small (the export path builds the file); reading needs a
         file picker on the web and native import code in the app.
+- [ ] **Triangle Inequality Average (TIA) colour style** (idea 2026-11-29,
+      not approved, not started). Average over the orbit of where |z_n| falls
+      between the triangle-inequality bounds of z_(n-1)² + c:
+      t_n = (|z_n| − m) / (M − m), m = ||z_(n-1)|² − |c||, M = |z_(n-1)|² + |c|,
+      blended between the last two averages by the smooth count's fraction,
+      as Stripes is. Same shape as Stripes (variant 2: one running average per
+      pixel, no derivative), so it can join that compiled program. Needs |c|
+      (the Julia constant in a Julia view) and the map's own bounds:
+      |z|² stays |z|² under the Burning Ship / Tricorn / Celtic folds; the
+      Multibrot uses |z|^p; Phoenix adds |p|·|z_(n-2)| to both bounds. Tier 3
+      checks, the oracle mirror in `scripts/oracle/oracle.py`, a Look and a
+      sprite tile (`scripts/render_look_thumbs.mjs`), a share-link code.
 - [ ] Replace the sheets' "Done" text button with a traditional close "x"
       (user idea 2026-11-29; not approved, not started). Two places draw it:
       the Places sheet (`src/ui/places-sheet.js`, the `.done` button) and the
