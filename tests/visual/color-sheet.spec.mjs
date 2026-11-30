@@ -711,21 +711,24 @@ test.describe("the info card", () => {
     return { plain: await page.locator("#hud .hudPlain").innerText(), tech: await page.locator("#hud .hudStats").innerText() };
   };
 
-  test("names a Look and lists the style, repeat and shift, in the sheet's words", async ({ page }) => {
+  test("names a Look and lists the repeat and shift, in the sheet's words, naming the style once", async ({ page }) => {
     await load(page);
     await page.evaluate(() => { window["__vt"].fractal("Mandelbrot"); });
     const plain0 = await card(page);
     expect(plain0.plain).not.toMatch(/Custom|Edge glow/);
     expect(plain0.tech).not.toMatch(/style:|repeat:|shift:/);
+    // The scale bar is the card's only scale: no half-height "scale:" item beside it (user, 2026-11-30).
+    expect(plain0.tech).not.toMatch(/scale:/);
     await page.evaluate(() => { setColormapIndex(COLORMAPS.findIndex((c) => c.name === "Inferno")); updateLUT(); setColorStyle({ style: "glow" }); });
     await settle(page);
     expect((await page.locator("#hud .hudPlain").innerText())).toContain("Edge glow");
-    expect((await page.locator("#hud .hudStats").innerText())).toContain("style: Edge glow");
+    // The plain line names it, so the technical line doesn't again.
+    expect((await page.locator("#hud .hudStats").innerText())).not.toMatch(/style:/);
     await page.evaluate(() => { setColormapIndex(COLORMAPS.findIndex((c) => c.name === "Plasma")); updateLUT(); setColorStyle({ style: "stripes", density: 2, offset: 0.25 }); });
     await settle(page);
     expect((await page.locator("#hud .hudPlain").innerText())).toContain("Custom: Stripes, Plasma");
     const tech = await page.locator("#hud .hudStats").innerText();
-    expect(tech).toContain("style: Stripes");
+    expect(tech).not.toMatch(/style:|scale:/);
     expect(tech).toContain("repeat: 2×");
     expect(tech).toContain("shift: 25%");
     // The trap styles read Orbs and Rays there too.
