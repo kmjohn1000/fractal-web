@@ -238,6 +238,15 @@ Buffalo/Lambda first (quick win; Celtic is done, 1.16.0); distance estimation be
         `#ifdef` shader variant so the default programs stay pixel-identical
         (as the Multibrot power slider did); shallow zoom only, since the
         deep paths (perturbation, BLA) assume the circular bailout.
+        Addendum 2026-11-30 (from the author's write-up, ideas only): a
+        "foliage" test ||x| − |y|| < C, and **blended tests**: a weighted sum
+        of two tests against one constant, e.g. 0.02·x²y² + 0.98·||x|−|y||
+        < C (the weights mostly undo the two tests' different scales). The
+        blend weight is one uniform, so a slider can morph one test's shapes
+        into the other's, and an Ambient tour or dive video can animate it
+        (no frame drawn twice and cross-faded). Some tests never fire along
+        an axis (x²y² is 0 there), so they need the usual |z|² escape as a
+        backstop or those points run to maxIter.
   - [ ] **Re-iteration after escape ("depth").** When a point escapes, start
         the iteration again with the escape displacement (z − c) as the new
         c, up to N times, and sum the counts. A layered picture unlike any
