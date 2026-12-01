@@ -36,9 +36,9 @@ shipped): each one changes the listing count, so fixes and polish come first.
    every double-tap hit the button it was on (1.88.2), so no layout change.
 5. The mirrored palette option, the first step of the OKLCH palette item
    (the biggest visible color upgrade; toggle, seam stays the default).
-6. DROPPED 2026-11-16 (user): no saved places in 1.x. The spike on branch
-   `worktree-agent-a3886907b2360519d` (`e7d2344`) stays unmerged; do not
-   port it.
+6. DROPPED 2026-11-16 (user): no saved places in 1.x. The spike branch
+   `worktree-agent-a3886907b2360519d` (`e7d2344`) was never merged and was
+   deleted 2026-11-30; do not port it.
 7. CLOSED 2026-11-20 (user): the Mandelbrot family keeps opening unrotated
    (see Explicitly rejected).
 8. Small UI polish: accent color from the colormap, first-launch gesture
@@ -416,8 +416,9 @@ Buffalo/Lambda first (quick win; Celtic is done, 1.16.0); distance estimation be
       spike's cost (about 1.4-1.8x a visible frame's render time per deep
       view, 8-14 MB on iPhone) is not worth it: the spike proved it can be
       done, but the margin would need to be much bigger than 25% to matter,
-      and the cost grows with the area drawn. The prototype is kept on branch
-      `worktree-agent-a323f50456ab9e0ff` (`b74b631`, not merged). Reopen only
+      and the cost grows with the area drawn. The prototype branch
+      `worktree-agent-a323f50456ab9e0ff` (`b74b631`, never merged) was
+      deleted 2026-11-30; a reopen starts from the notes below. Reopen only
       if blank edges become a reported problem. Render past the screen edges
       so a drag reveals image, not blank
       (user idea 2026-10-15). Where it matters: only deep zoom (scale <
@@ -441,7 +442,7 @@ Buffalo/Lambda first (quick win; Celtic is done, 1.16.0); distance estimation be
         larger area, or margin pixels may glitch.
       - Size: ~80–120 lines in the renderer.
       - SPIKE DONE 2026-11-05 (branch `worktree-agent-a323f50456ab9e0ff`,
-        `b74b631`, not merged; opt-in flag `#margin=N`, off by default; the
+        `b74b631`, not merged, deleted 2026-11-30; opt-in flag `#margin=N`, off by default; the
         figures are the spike agent's report, run on a Mac GPU in headless
         Chromium, not re-run by me). Result: it works. After a deep view's
         last visible pass a 25% ring is drawn into an offscreen RGBA8
@@ -1063,7 +1064,7 @@ Buffalo/Lambda first (quick win; Celtic is done, 1.16.0); distance estimation be
       not approved yet. Whatever it stores must go through the share-link
       writer, which never carries the `#diag` telemetry flag. A SPIKE exists
       (2026-11-10, branch `worktree-agent-a3886907b2360519d`, commit
-      `e7d2344`, not merged, not stamped): a "Saved" section at the top of
+      `e7d2344`, not merged, not stamped, deleted 2026-11-30): a "Saved" section at the top of
       the Places sheet (save under a name, rename, delete with a
       confirmation, tap to cut to it through the share-link path), stored as
       share-link strings in localStorage (`fractalAtlas.savedPlaces`, schema
