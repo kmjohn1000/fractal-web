@@ -117,8 +117,9 @@ test("the Julia pane opens on the whole Julia set, with its own iteration budget
 
 test("once both panes are drawn the Julia pane isn't redrawn, and toggling draws it once through", async ({ page }) => {
   // The idle warm-up draws one fragment per style variant (primeVariant); let it
-  // finish first so those draws aren't counted as redraws.
-  await page.waitForFunction(() => !warmRunning && warmQueue.length === 0 && mainRenderer.compiledVariants.length === 4, null, { timeout: 30_000 });
+  // finish first so those draws aren't counted as redraws. (Keys of 100 and up are the interior skip's mask programs, compiled by
+  // refinement passes, not by the warm-up.)
+  await page.waitForFunction(() => !warmRunning && warmQueue.length === 0 && mainRenderer.compiledVariants.filter((k) => k < 100).length === 4, null, { timeout: 30_000 });
   await page.evaluate(`${place("Seahorse Valley")}`);
   await settle(page);
   await page.evaluate(() => { for (const k of Object.keys(window["__draws"])) window["__draws"][k] = 0; enterDual(); });

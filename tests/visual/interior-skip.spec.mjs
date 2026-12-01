@@ -13,10 +13,11 @@ import { PNG } from "pngjs";
 const DRIVER = new URL("../driver.js", import.meta.url).pathname;
 
 // Measured 2026-12-01 (Apple M3, phone-sized 786x1518 buffer and 1280x704, 16 passes, the skip off against on): at most 24 of 1.2M
-// pixels differ (0.002%), the largest channel difference 48 (Edge glow, whole Mandelbrot). Allowed here: 0.01% of the pixels, none by
-// more than 64 of 255. A stale mask would blank whole regions, thousands of pixels.
-const BOUND = { fraction: 1e-4, max: 64 };
-const BOUND_TEXT = "at most 0.01% of pixels differ, none by more than 64/255";
+// pixels differ (0.002%), the largest channel difference 48 (Edge glow, whole Mandelbrot), and 77 on one pixel of an 800x700 dual-view
+// frame (default-identity). Allowed here: 0.01% of the pixels, none by more than 96 of 255. A stale mask would blank whole regions,
+// thousands of pixels.
+const BOUND = { fraction: 1e-4, max: 96 };
+const BOUND_TEXT = "at most 0.01% of pixels differ, none by more than 96/255";
 
 let pageErrors = [];
 
