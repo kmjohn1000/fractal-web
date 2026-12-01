@@ -20,7 +20,7 @@ import { colorStyle, colorStyleFor, styleDrawn, trapRangeFor } from "./color-sty
 // The wide window and the second sample are what keep the skip from blanking thin filaments and touching rims that a single
 // sample's 3x3 test did (measured 2026-12-01 on an Apple M3, ANGLE Metal, phone-sized 786x1518 buffer, 16 passes against the skip off:
 // up to 26 of 1.2M pixels differ, largest channel difference 48 (77 on one pixel of an 800x700 dual-view frame), on Multibrot3,
-// Celtic, Phoenix, Mandelbrot, Burning Ship, Tricorn and Elephant Valley; 3x3 on one sample gave up to 687 pixels, largest difference
+// Celtic, Phoenix, Mandelbrot, Burning Ship, Tricorn and Elephant Valley, 66 on the deep Twin Ships (perturbation, largest 32); 3x3 on one sample gave up to 687 pixels, largest difference
 // 118. Speed-up of passes 2-16 on the interior views: 1.2x to 3.4x, within 10% slower on views with no interior).
 export const INTERIOR_MASK_RADIUS = 3;
 export const INTERIOR_MASK_SAMPLES = 2;
