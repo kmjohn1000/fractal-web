@@ -881,8 +881,20 @@ Buffalo/Lambda first (quick win; Celtic is done, 1.16.0); distance estimation be
         - Step 1 is not pixel-clean: the 3x3 rule leaves specks where a
           later sample would have colored a pixel (up to 687 of 1.2 M
           pixels, on the Ship; largest channel difference about 120 of
-          255). A stricter rule (5x5, or black in two samples) was not
-          tried
+          255)
+        - Stricter rules, tried the same day (commit `ecd46fe`, knobs
+          `#interiorr=R` for the window radius and `#interiorn=N` for how
+          many first samples must be black). A 7x7 window over the first
+          two samples (`#interior=4&interiorr=3&interiorn=2`) leaves at
+          most 24 of 1.2 M pixels (Multibrot³, at the points where bulbs
+          touch; 6 on the Ship, none on the Tricorn, the rabbit or the
+          Airplane Minibrot; largest difference 33 of 255) and keeps most
+          of the gain in passes 2 to 16: Airplane 2.9x, Multibrot³ 2.9x,
+          Phoenix 2.1x, Ship 1.6x, rabbit 1.5x, Tricorn 1.2x. Cheap
+          no-interior views pay 5 to 9%. Three samples is exact on more
+          views for about 15% less gain; 7x7 over one sample keeps nearly
+          all the gain but leaves up to 27 pixels. Holds at desktop size
+          (differing pixels only; not timed there)
         - Step 2 (Brent, `#interior=2`): 2.6x to 2.8x on the rabbit, 1.3x
           on Multibrot³, but 15 to 50% slower on the Ship, the Tricorn and
           Elephant Valley, and the probe turned it on there (wrong on 3 of
