@@ -3,6 +3,7 @@
 Newest version at the top. See CLAUDE.md for when and how to bump.
 
 ## Unreleased
+- Changed: views with a large black interior (Julia sets, the Burning Ship, the Tricorn, Multibrot³, Phoenix, the Celtic Mandelbrot and minibrots) finish sharpening faster, up to about three times faster in the sharpening passes. A few pixels along the edge of the black can differ very slightly from before. Adding `#interior=0` to a link turns it off.
 - Added: Save to Files in the app's Share menu. It opens the Files picker, so you choose the folder (iCloud Drive, On My iPhone or another app) for the picture.
 - Changed: the Color and Places sheets close with an X in the corner instead of a Done button.
 - Added: a power slider on Multibrot³ (2 to 6) that changes the exponent in z^p + c: 2 is the Mandelbrot set, 3 the cubic one, and 4, 5 and 6 grow a lobe each; sweeping between them unfolds one into the next. It sits on its own line below the detail slider, snaps to whole numbers, and the view re-fits as it moves until you pan or zoom. The exponent is in share links and the info card, and the Julia pane takes it too. Exponents other than 2 and 3 zoom to about 5e-5 (no deep zoom yet), and show a faint seam where the complex power wraps.
