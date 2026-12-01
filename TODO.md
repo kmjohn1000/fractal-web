@@ -291,16 +291,6 @@ Buffalo/Lambda first (quick win; Celtic is done, 1.16.0); distance estimation be
       Multibrot uses |z|^p; Phoenix adds |p|·|z_(n-2)| to both bounds. Tier 3
       checks, the oracle mirror in `scripts/oracle/oracle.py`, a Look and a
       sprite tile (`scripts/render_look_thumbs.mjs`), a share-link code.
-- [ ] Replace the sheets' "Done" text button with a traditional close "x"
-      (user idea 2026-11-29; not approved, not started). Two places draw it:
-      the Places sheet (`src/ui/places-sheet.js`, the `.done` button) and the
-      Color sheet (`src/ui/color-sheet.js`, the `.done` button), styled in
-      `index.html` and tinted by `src/ui/accent.js`. An icon button with
-      `aria-label="Close"`, a 44 px touch target, the same place in each
-      sheet. The first-run tour's last step also says "Done" (`tourNextBtn`
-      in `src/ui/first-run-tour.js`): that one ends a sequence, not a sheet,
-      so decide whether it changes too. Specs that click or read "Done" need
-      updating.
 - [ ] Move "Show whole shape" (`resetBtn` and the five vector-mode twins in
       `index.html`) off the toolbar into a "more" menu (user idea 2026-11-18;
       not approved, not started). It is rarely used. No such menu exists yet,
@@ -1003,8 +993,6 @@ Buffalo/Lambda first (quick win; Celtic is done, 1.16.0); distance estimation be
 - [ ] Home Screen quick actions, what is left: "last view" and "random
       colormap" (the Surprise Me action shipped, `0b27fc2`, see Done). Swift
       in the app/scene delegate plus a hook into the web app
-- [ ] Save to Files in the share menu, beside Save to Photos and Copy
-      link; `@capacitor/filesystem` is already installed
 - [ ] Toolbar touch targets at phone width (found 2026-11-08 on an iPhone 15
       with VoiceOver; the double-tap on "Choose fractal type" landed on the
       "detail" slider and the "Choose colors" button). Measured in headless
@@ -1528,6 +1516,8 @@ distance estimation → zoom-to-minibrot / AI discovery.
   below the rebased cell.
 
 ## Done
+- DONE 2026-12-01 (`6366370`, unreleased, no version bump; pushed to the live site): the sheets close with an X (user idea 2026-11-29, asked for 2026-12-01). The Color and Places sheets' "Done" text button is a drawn X (`sheetCloseButton` in `src/ui/color-sheet.js`, the same code as the 2.0 branch): 44 pt square, `aria-label="Close"`, the last thing in each head. The first-run tour's last step still says "Done" (it ends a sequence, not a sheet). Specs updated; the three sheet screenshots re-recorded on all four setups and looked at. Not checked: a real iPhone, VoiceOver.
+- DONE 2026-12-01 (`6366370`, unreleased, no version bump): Save to Files in the app's Share menu, after Save to Photos. A new app-local plugin, `SaveFile` (`ios/App/App/FractalBridgeViewController.swift`), writes the PNG to the temporary folder and shows iOS's export picker (`UIDocumentPickerViewController(forExporting:asCopy:)`), so the person picks the folder; no permission, no Info.plist change, `@capacitor/filesystem` not needed. `Platform.saveToFiles` and `Platform.canSaveToFiles`; the row is hidden on the web, where Save image already downloads. Specs cover the web side and the handler with the platform call replaced. The app compiles for the simulator. NOT checked: the picker itself on a simulator or a phone (that it opens, saves, and that a cancel or a swipe down closes cleanly).
 - Marked done in the 2026-11-30 tidy (these shipped earlier but were still listed as open; hashes from `git log`, none re-verified in that tidy):
   - DONE 2026-11-21 (`997397b`, preview, not stamped, no version bump): accent color from the active colormap. Selected states (picker ring, active buttons, slider fill) take the colormap's bright end instead of a fixed iOS blue (UI review item).
   - DONE 2026-11-21 (`b975abb`, preview): haptics at key moments through `Platform.haptic`: a Surprise-me landing, the compass snapping upright, a palette pick, Reset, a twist through 0 degrees.
