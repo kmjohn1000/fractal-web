@@ -57,8 +57,8 @@ Closed since the ranking (tidied 2026-11-30):
 12. DONE 2026-11-20 (`4be8ade`): shake to roll the dice (see Done).
 
 Taken off this list 2026-11-16 (user): Newton orbits near 0 finishing in
-float32. It stays a note under Code-review leftovers; it comes back only if
-a view is found where it shows.
+float32. Its note under Code-review leftovers was removed 2026-12-01 (user);
+it comes back only if a view is found where it shows.
 
 Done since the 2026-11-08 ranking: the compass reset race (1.80.0), the
 chaos-game progress ring (1.80.1), sharper picker thumbnails (1.80.4), the
@@ -409,10 +409,6 @@ Buffalo/Lambda first (quick win; Celtic is done, 1.16.0); distance estimation be
 - [ ] Code-review leftovers (2026-10-16; bugs 1-2, the info card and
       Phoenix's threshold were fixed in 1.35.1):
       - (The compass reset race is fixed; see Done.)
-      - Newton orbits passing within ~1e-4 of 0 still finish in float32,
-        so the deepest views right beside a star copy can still blur
-        (never seen; off the priority list 2026-11-16, user: only if a view
-        is found where it shows)
       - `teleport()`'s one-place branch is unused now that every fractal
         has 2+ places; kept for a future fractal with a single place
       - Unexplained: on 2026-10-16 the user's iPhone Safari turned WebGL
