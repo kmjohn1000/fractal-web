@@ -411,12 +411,6 @@ Buffalo/Lambda first (quick win; Celtic is done, 1.16.0); distance estimation be
       - (The compass reset race is fixed; see Done.)
       - `teleport()`'s one-place branch is unused now that every fractal
         has 2+ places; kept for a future fractal with a single place
-      - Unexplained: on 2026-10-16 the user's iPhone Safari turned WebGL
-        off for the site (startup "Error: null", readable since 1.35.2)
-        after some earlier GPU crash; the trigger wasn't found (the deep
-        Mandelbrot link opened afterwards is light, ~38 ms/pass on M3;
-        Phoenix and Newton deep checked fine on the phone later). If it
-        recurs, note what was on screen just before
 - [ ] WebGPU renderer (plan sketched 2026-10-16, not approved to build;
       chosen over a full Metal rewrite, which would split the code in two).
       Goal: faster deep zoom, no watchdog context loss, detail past 2000,
