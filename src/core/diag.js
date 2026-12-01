@@ -57,21 +57,6 @@ export const Diag = (() => {
     try { if (n === null) localStorage.removeItem(PASSES_KEY); else localStorage.setItem(PASSES_KEY, String(n)); } catch { /* this visit only */ }
   }
 
-  // SPIKE (interior skipping), off unless the hash asks: "#interior=1" skips the black interior in refinement passes
-  // (step 1), "#interior=2" turns on Brent periodicity checking in the fast shader when a probe finds interior
-  // (step 2), "#interior=3" both, "#interior=0" the flags' machinery with nothing on. Hash only, never stored.
-  // Step 1 has two forms: 1 = a stencil test, 4 = the shader's own early return on a mask texture (so 5 is 4 + 1, 6 is 4 + 2).
-  // "#brenteps=K" (default 1e-3: epsilon = K x one canvas pixel in the complex plane, floored at 1e-6) and
-  // "#brentmin=F" (default 0.02: the black share of the probe that switches Brent on) are the tuning knobs.
-  // null = no flag at all, and the renderer is exactly the shipped one.
-  const spikeParams = new URLSearchParams(location.hash.slice(1));
-  const spikeNum = (k, d) => { const v = Number(spikeParams.get(k)); return spikeParams.has(k) && spikeParams.get(k) !== "" && Number.isFinite(v) ? v : d; };
-  let interiorFlag = spikeParams.has("interior") ? Math.max(0, Math.min(7, spikeNum("interior", 0) | 0)) : null;
-  const spikeTuning = { brentEps: spikeNum("brenteps", 1e-3), brentMin: spikeNum("brentmin", 0.02),
-    // Step 1 mask rules (shader form): "#interiorr=R" masks a pixel only if everything within radius R (1 = 3x3, 2 = 5x5, 3 = 7x7)
-    // was black; "#interiorn=N" only if the mean of samples 0..N-1 was black there (N = 1 today, 2 or 3 skip from pass N + 1).
-    maskR: Math.max(1, Math.min(3, spikeNum("interiorr", 1) | 0)), maskN: Math.max(1, Math.min(3, spikeNum("interiorn", 1) | 0)) };
-
   const contexts = []; // [name, gl, canvas]
   const links = []; // [label, ms]
   const events = []; // [seconds since load, text]
@@ -258,6 +243,5 @@ export const Diag = (() => {
   if (enabled) showUi();
 
   return { pass, link, event, watch, fromLink, get passesOverride() { return passesOverride; }, setCopy(fn) { copyFn = fn; },
-    get interior() { return interiorFlag; }, setInterior(n) { if (interiorFlag !== null) interiorFlag = n; }, spikeTuning,
     setShare(fn) { shareFn = fn; if (shareBtn) shareBtn.hidden = !fn; }, get enabled() { return enabled; } };
 })();
