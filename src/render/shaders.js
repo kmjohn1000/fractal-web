@@ -168,6 +168,9 @@ uniform vec3  u_apoCapColor;   // color past APOLLO_MAX_STEPS (apolloCapColor)
 // accumulates several jittered renders on the CPU side -- see
 // SAMPLE_OFFSETS in deepzoom.js.
 uniform vec2  u_jitter;
+#ifdef INTERIOR_MASK
+uniform sampler2D u_maskTex;  // white where the first samples left the pixel and its neighbours black (renderer.js)
+#endif
 
 uniform bool  u_usePerturbation;
 // Reference orbit texture. Parameter mode: one orbit, Z[0] = 0. Julia mode:
@@ -1367,6 +1370,13 @@ vec3 renderSineLPlanePerturbation(vec2 uv) {
 }
 
 void main() {
+#ifdef INTERIOR_MASK
+  // A refinement pass leaves the interior black (blending black into black changes nothing): the interior skip.
+  if (texture2D(u_maskTex, gl_FragCoord.xy / u_resolution).r > 0.5) {
+    gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+    return;
+  }
+#endif
   vec2 uv = (gl_FragCoord.xy + u_jitter - 0.5 * u_resolution) / u_resolution.y;
 
   // Rotate the screen-space offset once, up front — every downstream use of

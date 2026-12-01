@@ -143,7 +143,9 @@ export let refineTarget = SAMPLE_OFFSETS.length; // how many samples it draws in
 // = 12: its deep views are mostly speckle, which the passes average, and 8 was visibly
 // grainier there (2026-11-10 crops). Diag.passesOverride
 // ("#passes=16" for full quality, "#passes=6" to try fewer) replaces it for tests
-// and tuning.
+// and tuning. The interior skip (renderer.js, INTERIOR_MASK_SAMPLES; "#interior=0" turns it off) works inside those passes: it
+// builds its mask after pass 2 only when this chain has more than 2 passes (refineTarget is passed to render), and later
+// passes of a deep view's 8 use it as the other views' 16 do.
 export const DEEP_PASSES = 8;
 export function refinePassCount() {
   const deep = lastMainDeepPath || (dualActive && lastJuliaDeepPath);
@@ -156,8 +158,8 @@ export function refinePassCount() {
 }
 export function refineStep(gen) {
   if (gen !== refineGeneration || mode !== "fractal" || isInteracting) return;
-  mainRenderer.render(mainState, refineNext);
-  if (dualActive && juliaState) juliaRenderer.render(juliaState, refineNext);
+  mainRenderer.render(mainState, refineNext, refineTarget);
+  if (dualActive && juliaState) juliaRenderer.render(juliaState, refineNext, refineTarget);
   if (++refineNext < refineTarget) requestAnimationFrame(() => refineStep(gen));
   else refineDone = true;
 }
