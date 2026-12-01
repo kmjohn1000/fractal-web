@@ -16,7 +16,11 @@ import socket
 
 PORT = 8811
 ROOT = os.path.dirname(os.path.abspath(__file__))
-MODES = [(0, "off"), (4, "step 1"), (1, "step 1, stencil form"), (2, "step 2"), (6, "both")]
+MODES = [("interior=0", "off"),
+         ("interior=4&interiorr=3&interiorn=2", "step 1: 7x7, 2 samples (recommended)"),
+         ("interior=4&interiorr=3&interiorn=1", "step 1: 7x7, 1 sample"),
+         ("interior=4", "step 1: 3x3, 1 sample (first spike)"),
+         ("interior=1", "step 1, stencil form")]
 
 PAGE_HEAD = """<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Interior spike</title>
@@ -37,10 +41,11 @@ a.b.off{background:#888}
 then tap the yellow <b>bench</b> button (bottom left) and read the box under it:
 <b>first pass</b> is one pass, <b>passes 2-16</b> the other fifteen, <b>all 16</b> a full refinement (each ended by a GPU wait; median of 7).
 Do the five buttons of a row in turn and compare the numbers: <b>off</b> is the shipped drawing (with a stencil
-buffer allocated, as the others have), <b>step 1</b> skips the black interior in passes 2 to 16 (the shader returns early),
-<b>step 1, stencil form</b> does the same with a stencil test (on the Mac's GPU this saved nothing; the phone may differ),
-<b>step 2</b> is a periodicity check, on only when the page finds interior (the box shows "brent on" and the black share it saw),
-<b>both</b> is step 1 and step 2 together. The number to watch is passes 2-16.
+buffer allocated, as the others have). The three <b>step 1</b> buttons skip the black interior (the shader returns early) and differ
+in how sure they are that a pixel is interior: <b>7x7, 2 samples</b> masks a pixel only if everything within 3 pixels was black in the
+first two samples (skips passes 3 to 16, the fewest wrong pixels), <b>7x7, 1 sample</b> uses the first sample only (skips passes 2 to 16),
+<b>3x3, 1 sample</b> is the first spike's rule (a few more wrong pixels). <b>Stencil form</b> does the 3x3 skip with a stencil test
+(on the Mac's GPU this saved nothing; the phone may differ). The number to watch is passes 2-16.
 Also look at the picture: it should look the same in all four. The last line of the box names the GPU.
 Use Back to return here. Keep the phone awake and let it cool between rows.
 </div>
@@ -53,9 +58,9 @@ def landing():
     out = [PAGE_HEAD]
     for v in views:
         out.append('<div class="view"><h2>%s</h2><p>%s</p><div class="row">' % (html.escape(v["title"]), html.escape(v["note"])))
-        for n, label in MODES:
-            out.append('<a class="b%s" href="/index.html?m=%d#%s&amp;interior=%d">%s</a>'
-                       % (" off" if n == 0 else "", n, html.escape(v["hash"]), n, label))
+        for i, (flags, label) in enumerate(MODES):
+            out.append('<a class="b%s" href="/index.html?m=%d#%s&amp;%s">%s</a>'
+                       % (" off" if i == 0 else "", i, html.escape(v["hash"]), flags.replace("&", "&amp;"), label))
         out.append("</div></div>")
     return "".join(out).encode()
 

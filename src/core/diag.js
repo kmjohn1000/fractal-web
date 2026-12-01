@@ -67,7 +67,10 @@ export const Diag = (() => {
   const spikeParams = new URLSearchParams(location.hash.slice(1));
   const spikeNum = (k, d) => { const v = Number(spikeParams.get(k)); return spikeParams.has(k) && spikeParams.get(k) !== "" && Number.isFinite(v) ? v : d; };
   let interiorFlag = spikeParams.has("interior") ? Math.max(0, Math.min(7, spikeNum("interior", 0) | 0)) : null;
-  const spikeTuning = { brentEps: spikeNum("brenteps", 1e-3), brentMin: spikeNum("brentmin", 0.02) };
+  const spikeTuning = { brentEps: spikeNum("brenteps", 1e-3), brentMin: spikeNum("brentmin", 0.02),
+    // Step 1 mask rules (shader form): "#interiorr=R" masks a pixel only if everything within radius R (1 = 3x3, 2 = 5x5, 3 = 7x7)
+    // was black; "#interiorn=N" only if the mean of samples 0..N-1 was black there (N = 1 today, 2 or 3 skip from pass N + 1).
+    maskR: Math.max(1, Math.min(3, spikeNum("interiorr", 1) | 0)), maskN: Math.max(1, Math.min(3, spikeNum("interiorn", 1) | 0)) };
 
   const contexts = []; // [name, gl, canvas]
   const links = []; // [label, ms]

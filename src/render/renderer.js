@@ -256,7 +256,8 @@ export function createFractalRenderer(canvas, host) {
     gl.drawArrays(gl.TRIANGLES, 0, 6);
     gl.disable(gl.BLEND);
     if (skip) gl.disable(gl.STENCIL_TEST);
-    if (maskWanted && sampleIndex === 0) {
+    // (the canvas after pass N-1 is the mean of samples 0..N-1, black only where all of them were: so the mask of N samples is built then)
+    if (maskWanted && sampleIndex === (maskViaShader ? Diag.spikeTuning.maskN - 1 : 0)) {
       if (maskViaShader) buildShaderMask(); else buildInteriorMask();
       maskValid = true;
     }
@@ -268,10 +269,12 @@ export function createFractalRenderer(canvas, host) {
 precision highp float;
 uniform sampler2D u_img;
 uniform vec2 u_res;
+uniform float u_r;
 void main() {
   float interior = 1.0;
-  for (int dy = -1; dy <= 1; dy++) {
-    for (int dx = -1; dx <= 1; dx++) {
+  for (int dy = -3; dy <= 3; dy++) {
+    for (int dx = -3; dx <= 3; dx++) {
+      if (abs(float(dx)) > u_r || abs(float(dy)) > u_r) continue;
       vec3 c = texture2D(u_img, (gl_FragCoord.xy + vec2(float(dx), float(dy))) / u_res).rgb;
       if (c.r + c.g + c.b > 0.0) interior = 0.0;
     }
@@ -280,7 +283,7 @@ void main() {
 }
 `;
   let maskViaShader = false; // this pass's step 1 is the shader's early return
-  let maskTex2 = null, maskFbo = null, maskProg2 = null, maskImg2 = null, maskRes2 = null, mask2W = 0, mask2H = 0;
+  let maskTex2 = null, maskFbo = null, maskProg2 = null, maskImg2 = null, maskRes2 = null, maskR2 = null, mask2W = 0, mask2H = 0;
   function makeMaskTarget() {
     const t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t);
@@ -298,6 +301,7 @@ void main() {
       maskProg2 = link(MASK2_FRAG_SRC, VERT_SRC, "interior mask 2");
       maskImg2 = gl.getUniformLocation(maskProg2, "u_img");
       maskRes2 = gl.getUniformLocation(maskProg2, "u_res");
+      maskR2 = gl.getUniformLocation(maskProg2, "u_r");
     }
     const prev = gl.getParameter(gl.CURRENT_PROGRAM);
     if (!maskTex) {
@@ -328,6 +332,7 @@ void main() {
     gl.useProgram(maskProg2);
     gl.uniform1i(maskImg2, 5);
     gl.uniform2f(maskRes2, canvas.width, canvas.height);
+    gl.uniform1f(maskR2, Diag.spikeTuning.maskR);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
