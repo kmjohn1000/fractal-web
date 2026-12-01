@@ -1018,6 +1018,28 @@ Buffalo/Lambda first (quick win; Celtic is done, 1.16.0); distance estimation be
       On hold (user, 2026-11-15: "hold on that for now").
 - [ ] Website only: try dropping `user-scalable=no` and `maximum-scale=1` so
       visitors can enlarge the page; check on an iPhone that gestures still work.
+- [ ] An iPad setup in the visual suite (spiked 2026-12-01, not approved to
+      build; branch `worktree-agent-aa54c9aefb2f19914`, commit `852e697`, not
+      merged). Project `webkit-ipad13`: Playwright's iPad Pro 11 flags at
+      1032x1376 (the 13" store size at dpr 2). One full run: 1,196 of 1,203
+      passed, 2 skipped (the same two as the iPhone setups), 18 minutes, 276
+      baselines recorded in the spike's worktree only. Left to do:
+      - `flight-blend.spec.mjs` dual overlay cover check: tolerance 0.5 px
+        to 1 px (a half-pixel pane height on the tall screen; done on the
+        branch, rerun on the two WebKit phone and tablet setups only)
+      - `penrose.spec.mjs` zoom test: 92,076 triangles against a budget of
+        80,000 at zoom 1000. A test limit tuned for smaller canvases, or a
+        real cost on a 13" iPad: not measured
+      - `magnet.spec.mjs` Magnet I mirror symmetry: 2.33% of pixels differ
+        against a 2% limit on the bigger canvas
+      - `styles.spec.mjs` Paper cut took 1.7 minutes alone (the limit is
+        90 s) and one Penrose `beforeEach` timed out under load
+      - Look at the 276 new images (only 4 were looked at). First
+        impressions to check: the Color and Places sheets stay about 373 pt
+        wide on a 1032 pt screen, and the toolbar looks small and widely
+        spaced
+      - Then decide: the whole suite on a release (about 18 more minutes)
+        or a layout subset, and whether a landscape setup is worth it
 - [ ] iPad check: layout at Stage Manager window sizes and in split view
       (untested)
 - [ ] Smooth (mirrored) palette option: escape-time colors wrap every 40
