@@ -1,5 +1,5 @@
 // The share menu and the share image: the PNG of the current view with its wordmark, the menu that opens
-// from every Share button (Save image, Copy link, Share…) and the handlers behind those three options.
+// from every Share button (Save image, Save to Files in the app, Copy link, Share…) and the handlers behind those options.
 // Needs the state, render-layout.js (the capture waits on refinement), vector-interaction.js (the vector canvases)
 // and share.js (buildShareUrl). Split from share.js (the menu and image, a pure move) and app.js (the
 // option handlers); nothing imports this file, app.js only lists it for the test hook.
@@ -164,6 +164,22 @@ els.shareSaveBtn.addEventListener("click", async () => {
   } catch (err) {
     closeShareMenu();
     reportError(`Save image failed: ${err && err.message ? err.message : err}`);
+  }
+});
+
+// Save to Files (the app only): iOS's picker, where the person chooses the folder. A cancelled picker just
+// closes the menu, like a dismissed share sheet.
+els.shareFilesBtn.classList.toggle("hidden", !Platform.canSaveToFiles);
+els.shareFilesBtn.addEventListener("click", async () => {
+  try {
+    const saved = await Platform.saveToFiles(await pendingCapture, shareFileName());
+    if (saved) {
+      flashLabel(els.shareFilesBtn, "Saved!");
+      reviewMaybeAsk();
+    } else closeShareMenu();
+  } catch (err) {
+    closeShareMenu();
+    reportError(`Save to Files failed: ${err && err.message ? err.message : err}`);
   }
 });
 

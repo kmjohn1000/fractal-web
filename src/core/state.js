@@ -107,6 +107,7 @@ export const els = {
   colorSheet: document.getElementById("colorSheet"),
   placesSheet: document.getElementById("placesSheet"),
   shareSaveBtn: document.getElementById("shareSaveBtn"),
+  shareFilesBtn: document.getElementById("shareFilesBtn"),
   shareCopyBtn: document.getElementById("shareCopyBtn"),
   shareNativeBtn: document.getElementById("shareNativeBtn"),
 };

@@ -453,7 +453,7 @@
   /* Kept short on purpose (about 40% of a phone screen at the normal text
      size; it scrolls up and down past that, never sideways) so the fractal
      stays in view and live while you tweak. A tap on the fractal (a drag or
-     pinch leaves it open), Escape, the color button or Done closes it.
+     pinch leaves it open), Escape, the color button or the close X closes it.
      Slightly see-through, with no blur: a blur over a canvas that's redrawing
      live is costly on a phone. Centered above the toolbar when the screen is
      wider than the sheet. */
@@ -473,8 +473,11 @@
   #colorSheet .head .title { flex: 1 1 auto; margin: 0 0 0 6px; font: 600 0.9375rem -apple-system, system-ui, sans-serif; color: #f2f2f7; }
   #colorSheet .head { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
   #colorSheet .head .tabs { flex: 1 1 auto; min-width: 0; margin-bottom: 0; }
-  #colorSheet .done { flex: 0 0 auto; min-width: 64px; padding: 0 14px; font-weight: 600; color: var(--accent); background: none; border-color: transparent; }
-  #colorSheet .done:active { transform: none; background: rgba(255,255,255,0.08); }
+  /* The sheets' close X (color-sheet.js sheetCloseButton): the last thing in the head, a drawn X, no background or border. */
+  #colorSheet .close, #placesSheet .close { flex: 0 0 auto; display: grid; place-items: center; width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; background: none; border: none; color: rgba(255,255,255,0.7); }
+  #colorSheet .close .closeIcon, #placesSheet .close .closeIcon { width: 22px; height: 22px; }
+  #colorSheet .close:active, #placesSheet .close:active { transform: none; background: none; color: #fff; }
+  #colorSheet .close:focus-visible, #placesSheet .close:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
   #colorSheet.open { display: block; }
   #colorSheet .tabs, #colorSheet .seg { display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: rgba(255,255,255,0.08); }
   #colorSheet .tabs button, #colorSheet .seg button {
@@ -562,7 +565,7 @@
   @keyframes colorNoteFlash { 0%, 35% { color: #fff; background: rgba(var(--accent-rgb),0.22); } 100% { background: transparent; } }
   @media (prefers-reduced-motion: reduce) { #colorSheet .note.flash { animation: none; color: #fff; } }
   /* Places sheet (places-sheet.js): the same popover pattern as the Color sheet. A fixed
-     head (title, Done, a strip of chips to jump between fractals) over a list that scrolls,
+     head (title, close X, a strip of chips to jump between fractals) over a list that scrolls,
      with each fractal's title sticking to the top while its places pass under it. One column
      of rows (64 px thumbnail, name, depth, Dive pill) on a phone, two from 640 px up. */
   #placesSheet {
@@ -578,8 +581,6 @@
   #placesSheet .head { display: flex; gap: 8px; align-items: center; flex: none; }
   #placesSheet .head .title { flex: 1 1 auto; display: flex; align-items: center; gap: 8px; margin: 0 0 0 6px; font: 600 0.9375rem -apple-system, system-ui, sans-serif; color: #f2f2f7; }
   #placesSheet .head .placesIcon { flex: none; width: 20px; height: 20px; color: var(--accent); }
-  #placesSheet .done { flex: 0 0 auto; min-width: 64px; padding: 0 14px; font-weight: 600; color: var(--accent); background: none; border-color: transparent; }
-  #placesSheet .done:active { transform: none; background: rgba(255,255,255,0.08); }
   #placesSheet .placesChips { display: flex; gap: 6px; flex: none; overflow-x: auto; padding: 2px 0 8px; scrollbar-width: none; overscroll-behavior-x: contain; }
   #placesSheet .placesChips::-webkit-scrollbar { display: none; }
   #placesSheet .chip {
@@ -588,7 +589,7 @@
   }
   #placesSheet .chip.active { background: var(--accent-fill); box-shadow: 0 0 0 1px var(--accent) inset; color: #fff; }
   #placesSheet .chip:active { transform: none; }
-  #placesSheet .chip:focus-visible, #placesSheet .placeRow:focus-visible, #placesSheet .done:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+  #placesSheet .chip:focus-visible, #placesSheet .placeRow:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
   #placesSheet .placesScroll { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding-bottom: 8px; }
   #placesSheet .placesGroupHead {
     position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: baseline;
@@ -923,6 +924,7 @@
   <div id="placesSheet" role="dialog" aria-label="Places"></div>
   <div id="shareMenu" role="menu">
     <button id="shareSaveBtn" role="menuitem">Save image</button>
+    <button id="shareFilesBtn" role="menuitem" class="hidden">Save to Files</button>
     <button id="shareCopyBtn" role="menuitem">Copy link</button>
     <button id="shareNativeBtn" role="menuitem" class="hidden">Share…</button>
   </div>

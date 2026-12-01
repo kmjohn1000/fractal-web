@@ -115,14 +115,14 @@ test.describe("the color sheet", () => {
     });
   }
 
-  test("the color button opens and closes it, and Done closes it; another shape's button shows that shape's color", async ({ page }) => {
+  test("the color button opens and closes it, and the close X closes it; another shape's button shows that shape's color", async ({ page }) => {
     await show(page, "dragon");
     await page.locator("#dragonColormapBtn").click();
     await expect(page.locator("#colorSheet")).toHaveClass(/open/);
     await page.locator("#dragonColormapBtn").click();
     await expect(page.locator("#colorSheet")).not.toHaveClass(/open/);
     await page.locator("#dragonColormapBtn").click();
-    await page.locator("#colorSheet .done").click();
+    await page.locator("#colorSheet .close").click();
     await expect(page.locator("#colorSheet")).not.toHaveClass(/open/);
     // Switching shape closes it; the next shape's own sheet names its own color.
     await page.locator("#dragonColormapBtn").click();
@@ -150,8 +150,8 @@ test.describe("the color sheet", () => {
         expect(r.others).toBe(expectedOthers);
         await frames(page);
       }
-      // Done closes it; reopened, the sheet checks the last pick (White, the last swatch) and nothing else.
-      await page.locator("#colorSheet .done").click();
+      // The close X closes it; reopened, the sheet checks the last pick (White, the last swatch) and nothing else.
+      await page.locator("#colorSheet .close").click();
       await expect(page.locator("#colorSheet")).not.toHaveClass(/open/);
       await page.locator(BUTTON(m)).click();
       const checked = await page.locator(SWATCHES).evaluateAll((els) => els.map((e) => e.getAttribute("aria-checked")));

@@ -14,6 +14,7 @@ import Capacitor
 class FractalBridgeViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(SavePhotoPlugin())
+        bridge?.registerPluginInstance(SaveFilePlugin())
         bridge?.registerPluginInstance(RateAppPlugin())
         bridge?.registerPluginInstance(ShakePlugin())
         bridge?.registerPluginInstance(QuickActionsPlugin())
@@ -205,6 +206,82 @@ public class SavePhotoPlugin: CAPPlugin, CAPBridgedPlugin {
                     call.reject(error?.localizedDescription ?? "Couldn't save to Photos")
                 }
             })
+        }
+    }
+}
+
+/// Saves a PNG through the system's Save to Files picker (JS: `SaveFile.save({ data, fileName })`, `data` =
+/// base64 without a data: prefix; called from Platform.saveToFiles in platform.js). The picture is written to
+/// the app's temporary folder and handed to UIDocumentPickerViewController as a copy to export, so the person
+/// picks the folder (iCloud Drive, On My iPhone, another provider). The picker is iOS's own and runs outside
+/// the app: no permission is asked and the app never learns which folder was chosen. Resolves
+/// `{ saved: true }` once a place was picked and `{ saved: false }` when the picker was cancelled.
+@objc(SaveFilePlugin)
+public class SaveFilePlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelegate {
+    public let identifier = "SaveFilePlugin"
+    public let jsName = "SaveFile"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "save", returnType: CAPPluginReturnPromise)
+    ]
+
+    private var pendingCall: CAPPluginCall?
+    private var tempFolder: URL?
+
+    @objc func save(_ call: CAPPluginCall) {
+        guard let base64 = call.getString("data"), let data = Data(base64Encoded: base64) else {
+            call.reject("Missing or invalid image data")
+            return
+        }
+        // A plain file name only: whatever the page sends, nothing above the temporary folder is written.
+        let given = ((call.getString("fileName") ?? "") as NSString).lastPathComponent
+        let name = given.isEmpty || given == "." || given == ".." ? "fractal.png" : given
+        DispatchQueue.main.async {
+            guard var top = self.bridge?.viewController else {
+                call.reject("No view to show the picker in")
+                return
+            }
+            while let next = top.presentedViewController { top = next }
+            // A second tap while the picker is up must not present on top of itself.
+            if top is UIDocumentPickerViewController {
+                call.resolve(["saved": false])
+                return
+            }
+            // A picker that went away without telling its delegate: its call ends as a cancel.
+            self.finish(saved: false)
+            let folder = FileManager.default.temporaryDirectory
+                .appendingPathComponent("save-to-files-\(UUID().uuidString)", isDirectory: true)
+            let file = folder.appendingPathComponent(name)
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try data.write(to: file, options: .atomic)
+            } catch {
+                try? FileManager.default.removeItem(at: folder)
+                call.reject("Couldn't prepare the picture: \(error.localizedDescription)")
+                return
+            }
+            let picker = UIDocumentPickerViewController(forExporting: [file], asCopy: true)
+            picker.delegate = self
+            self.pendingCall = call
+            self.tempFolder = folder
+            top.present(picker, animated: true)
+        }
+    }
+
+    public func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        finish(saved: true)
+    }
+
+    public func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        finish(saved: false)
+    }
+
+    /// Answers the waiting call, if any, and removes the temporary copy.
+    private func finish(saved: Bool) {
+        pendingCall?.resolve(["saved": saved])
+        pendingCall = nil
+        if let folder = tempFolder {
+            try? FileManager.default.removeItem(at: folder)
+            tempFolder = nil
         }
     }
 }

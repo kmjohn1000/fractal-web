@@ -20,7 +20,7 @@ import { capitalize, zoomPhrase } from "./hud-format.js?v=1.81.0";
 import { exitDual, selectFractal } from "./modes.js?v=1.81.0";
 import { prefersReducedMotion, showHud } from "./compass-ui.js?v=1.81.0";
 import { flyToPlace } from "./teleport.js?v=1.81.0";
-import { colorSheetEl } from "./color-sheet.js?v=1.81.0";
+import { colorSheetEl, sheetCloseButton } from "./color-sheet.js?v=1.81.0";
 
 // ---------------------------------------------------------------- places sheet
 
@@ -137,8 +137,7 @@ export function renderPlacesSheet() {
   const scrollTop = sheet.querySelector(".placesScroll")?.scrollTop || 0;
   const groups = placeGroups();
 
-  const done = colorSheetEl("button", { class: "done", "data-key": "done" }, "Done");
-  done.addEventListener("click", closePlacesSheet);
+  const done = sheetCloseButton(closePlacesSheet);
   const chips = colorSheetEl("div", { class: "placesChips", role: "group", "aria-label": "Jump to a fractal" });
   const scroller = colorSheetEl("div", { class: "placesScroll" });
 
