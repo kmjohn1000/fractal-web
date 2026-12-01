@@ -1,7 +1,8 @@
 // On-device telemetry for tuning the renderer on a real phone (TODO.md,
 // "Rendering speed, depth and robustness"). Off unless asked for: open the
 // page once with #diag (the app opens https://kmjohn1000.github.io/fractal-web/#diag
-// as a universal link; "#diag=0" turns it off again). While on, a small "diag"
+// as a universal link; "#diag=0" turns it off again). "#passes=N" and "#interior=0" (the interior skip off, "#interior=1"
+// back on) are the two tuning flags below. While on, a small "diag"
 // pill opens a report to read or Copy. Nothing is sent anywhere.
 //
 // What it records:
@@ -55,6 +56,26 @@ export const Diag = (() => {
   function setPassesOverride(n) {
     passesOverride = n;
     try { if (n === null) localStorage.removeItem(PASSES_KEY); else localStorage.setItem(PASSES_KEY, String(n)); } catch { /* this visit only */ }
+  }
+
+  // The interior skip (renderer.js, INTERIOR_MASK_* constants) is on unless asked off: "#interior=0" turns it off,
+  // "#interior=1" (or anything else) back on. Kept like the passes override, for a phone to compare and for tests to pin.
+  // Read live, so no reload is needed.
+  const INTERIOR_KEY = "fractalAtlas.interiorSkip";
+  let interiorOff = (() => {
+    const p = new URLSearchParams(location.hash.slice(1));
+    try {
+      if (p.has("interior")) {
+        if (p.get("interior") === "0") localStorage.setItem(INTERIOR_KEY, "0"); else localStorage.removeItem(INTERIOR_KEY);
+      }
+      return localStorage.getItem(INTERIOR_KEY) === "0";
+    } catch {
+      return p.get("interior") === "0"; // storage blocked: this visit only
+    }
+  })();
+  function setInteriorSkip(on) {
+    interiorOff = !on;
+    try { if (on) localStorage.removeItem(INTERIOR_KEY); else localStorage.setItem(INTERIOR_KEY, "0"); } catch { /* this visit only */ }
   }
 
   const contexts = []; // [name, gl, canvas]
@@ -234,6 +255,7 @@ export const Diag = (() => {
     const p = new URLSearchParams(url.slice(i + 1));
     if (p.has("diag")) setEnabled(p.get("diag") !== "0");
     if (p.has("passes")) setPassesOverride(parsePasses(p.get("passes")));
+    if (p.has("interior")) setInteriorSkip(p.get("interior") !== "0");
   }
 
   // A hash typed into an open tab changes no page load. This listener is
@@ -242,6 +264,6 @@ export const Diag = (() => {
 
   if (enabled) showUi();
 
-  return { pass, link, event, watch, fromLink, get passesOverride() { return passesOverride; }, setCopy(fn) { copyFn = fn; },
+  return { pass, link, event, watch, fromLink, get passesOverride() { return passesOverride; }, get interiorSkip() { return !interiorOff; }, setInteriorSkip, setCopy(fn) { copyFn = fn; },
     setShare(fn) { shareFn = fn; if (shareBtn) shareBtn.hidden = !fn; }, get enabled() { return enabled; } };
 })();
