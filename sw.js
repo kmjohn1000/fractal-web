@@ -10,7 +10,7 @@
 // when online (so "open the app" == "get the latest push"), and only falls
 // back to the cache when there's no network, which is still enough for
 // real offline support since every asset here is static.
-const CACHE_NAME = "fractal-atlas-a81bba4a9c69";
+const CACHE_NAME = "fractal-atlas-16c11547ed59";
 
 const APP_SHELL = [
   "./",
