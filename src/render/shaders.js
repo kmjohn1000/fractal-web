@@ -168,6 +168,13 @@ uniform vec3  u_apoCapColor;   // color past APOLLO_MAX_STEPS (apolloCapColor)
 // accumulates several jittered renders on the CPU side -- see
 // SAMPLE_OFFSETS in deepzoom.js.
 uniform vec2  u_jitter;
+#ifdef INTERIOR_BRENT
+uniform float u_brentEps2;    // SPIKE: squared closeness at which Brent's cycle check calls a pixel interior
+#endif
+#ifdef INTERIOR_MASK
+uniform sampler2D u_maskTex;  // SPIKE: white where sample 0 left the pixel and its 8 neighbours black
+uniform float u_maskOn;
+#endif
 
 uniform bool  u_usePerturbation;
 // Reference orbit texture. Parameter mode: one orbit, Z[0] = 0. Julia mode:
@@ -1064,6 +1071,14 @@ vec3 renderEscapeFast(vec2 p) {
   // Phoenix is the one type whose recurrence needs the previous iterate
   // (z' = z^2 + c + p*z_prev, z_(-1) = 0); everything else ignores zPrev.
   vec2 zPrev = vec2(0.0);
+#ifdef INTERIOR_BRENT
+  // SPIKE, Brent's cycle detection: remember z at steps 1, 2, 4, 8, ... and call the pixel interior when the orbit comes back
+  // within the squared distance u_brentEps2 of the remembered point (the Phoenix map's state is the pair z, zPrev).
+  vec2 brentZ = z;
+  vec2 brentP = vec2(0.0);
+  int brentN = 0;
+  int brentLim = 1;
+#endif
 #if COLOR_VARIANT == 1
   vec4 D = glowStart();
   vec2 haloS = vec2(-1.0, 1.0);   // Julia Halo's crossing, see haloCross
@@ -1112,6 +1127,15 @@ vec3 renderEscapeFast(vec2 p) {
     if (u_ftype == FTYPE_SPIDER) c = zNext + 0.5 * c;
     z = zNext;
     iter = i;
+#ifdef INTERIOR_BRENT
+    {
+      vec2 bd = z - brentZ;
+      float bdd = dot(bd, bd);
+      if (u_ftype == FTYPE_PHOENIX) { vec2 be = zPrev - brentP; bdd += dot(be, be); }
+      if (bdd < u_brentEps2) return vec3(0.0);
+      if (++brentN == brentLim) { brentZ = z; brentP = zPrev; brentN = 0; brentLim += brentLim; }
+    }
+#endif
 #if COLOR_VARIANT == 2
     S = stripeStep(S, z);
 #elif COLOR_VARIANT == 3
@@ -1367,6 +1391,13 @@ vec3 renderSineLPlanePerturbation(vec2 uv) {
 }
 
 void main() {
+#ifdef INTERIOR_MASK
+  // SPIKE step 1: a refinement pass leaves the interior of sample 0 black (blending black into black changes nothing).
+  if (u_maskOn > 0.5 && texture2D(u_maskTex, gl_FragCoord.xy / u_resolution).r > 0.5) {
+    gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+    return;
+  }
+#endif
   vec2 uv = (gl_FragCoord.xy + u_jitter - 0.5 * u_resolution) / u_resolution.y;
 
   // Rotate the screen-space offset once, up front — every downstream use of

@@ -1,0 +1,67 @@
+[
+ {
+  "title": "Mandelbrot, whole set",
+  "note": "Interior-heavy, but the main cardioid is already skipped by the shipped shortcut: expect little gain.",
+  "hash": "v=1&m=fractal&f=Mandelbrot&x=-0.75&y=0&s=2.7038167938931297&r=0&i=300&cm=Inferno"
+ },
+ {
+  "title": "Douady rabbit (Julia)",
+  "note": "Fat interior with no shortcut: the best case for both steps.",
+  "hash": "v=1&m=fractal&f=Julia%3ARabbit&x=0&y=0&s=2.742442748091603&r=0&i=300&cm=Inferno"
+ },
+ {
+  "title": "Burning Ship, whole",
+  "note": "Interior that no shortcut covers.",
+  "hash": "v=1&m=fractal&f=Burn.+Ship&x=-0.44999999999999996&y=-0.6000000000000001&s=3.283206106870229&r=0&fl=1&i=300&cm=Inferno"
+ },
+ {
+  "title": "Tricorn, whole",
+  "note": "Interior that no shortcut covers.",
+  "hash": "v=1&m=fractal&f=Tricorn&x=-0.4750000000000001&y=0&s=3.138358778625954&r=0&i=300&cm=Inferno"
+ },
+ {
+  "title": "Multibrot 3, whole",
+  "note": "Interior that no shortcut covers.",
+  "hash": "v=1&m=fractal&f=Multibrot%C2%B3&x=0&y=0&s=1.5106361323155215&r=0&i=300&cm=Inferno"
+ },
+ {
+  "title": "Phoenix, whole",
+  "note": "Two-term recurrence; interior, no shortcut.",
+  "hash": "v=1&m=fractal&f=Phoenix&x=-0.675&y=0&s=2.558969465648855&r=0&i=300&cm=Inferno"
+ },
+ {
+  "title": "Airplane Minibrot (0.03)",
+  "note": "A minibrot filling much of the screen, plain float32.",
+  "hash": "v=1&m=fractal&f=Mandelbrot&x=-1.7548776662466927&y=0&s=0.03&r=0&i=690&cm=Inferno"
+ },
+ {
+  "title": "Mini Mandelbrot (1.5e-12)",
+  "note": "Deep: perturbation path. Step 2 does nothing here, step 1 may.",
+  "hash": "v=1&m=fractal&f=Mandelbrot&x=-1.749003357223038&y=0&s=1.5e-12&r=0&i=2000&cm=Inferno"
+ },
+ {
+  "title": "Elephant Valley (1.2e-2)",
+  "note": "Control: filaments, almost no interior. Step 2 should switch itself off.",
+  "hash": "v=1&m=fractal&f=Mandelbrot&x=0.2825&y=0.0105&s=0.012&r=3.141592653589793&i=770&cm=Inferno"
+ },
+ {
+  "title": "Three-Way Branch (1e-2)",
+  "note": "Control: filaments, almost no interior.",
+  "hash": "v=1&m=fractal&f=Mandelbrot&x=-0.10109636384562&y=0.95628651080914&s=0.01&r=0&i=780&cm=Inferno"
+ },
+ {
+  "title": "Seahorse Valley (4e-10)",
+  "note": "Control, deep (perturbation): no interior.",
+  "hash": "v=1&m=fractal&f=Mandelbrot&x=-0.743643887037151&y=0.13182590420533&s=4e-10&r=0&i=2000&cm=Inferno"
+ },
+ {
+  "title": "Double Spiral (1e-8)",
+  "note": "Control, deep (perturbation): no interior.",
+  "hash": "v=1&m=fractal&f=Mandelbrot&x=-0.774931608855056&y=-0.13706041846077&s=1e-8&r=0&i=1980&cm=Inferno"
+ },
+ {
+  "title": "Dual view, Mandelbrot",
+  "note": "Both panes; the bench times the left (main) pane only.",
+  "hash": "v=1&m=fractal&f=Mandelbrot&x=-0.75&y=0&s=2.7038167938931297&r=0&i=300&cm=Inferno&d=1&jcx=-0.75&jcy=0&jx=0&jy=0&js=2.7038167938931297&jr=0&ji=300&jb=2.7038167938931297"
+ }
+]
