@@ -20,8 +20,7 @@ export function createFractalRenderer(canvas, host) {
   // preserveDrawingBuffer: supersampling blends each new sample into the
   // previous frame's canvas contents, which the browser would otherwise be
   // free to discard after compositing.
-  // (SPIKE: a stencil buffer only when the page was opened with #interior=..., see Diag.interior.)
-  const ctxOpts = { antialias: false, alpha: false, preserveDrawingBuffer: true, ...(Diag.interior !== null ? { stencil: true } : {}) };
+  const ctxOpts = { antialias: false, alpha: false, preserveDrawingBuffer: true };
   // WebGL2 when there is one: Newton's deep zoom needs its 32-bit uints
   // (NEWTON_DEEP_FRAG_SRC). The ES 1.00 shaders run unchanged on either.
   const gl = canvas.getContext("webgl2", ctxOpts)
@@ -68,20 +67,12 @@ export function createFractalRenderer(canvas, host) {
   // programs for powers 2 and 3 are compiled exactly as before (every fractional line sits in an #ifdef with the old line in
   // its #else), so a default view draws the same pixels.
   const FRACTIONAL_KEY = 10;
-  // (SPIKE: BRENT_KEY added to a key compiles the Brent periodicity variant, INTERIOR_BRENT; keys below it are as before.)
-  // MASKRET_KEY adds the early-return variant of step 1 (INTERIOR_MASK: the shader itself returns black for the pixels of a mask texture).
-  const BRENT_KEY = 100;
-  const MASKRET_KEY = 200;
-  const variantSource = (key) => {
-    const k = key % BRENT_KEY;
-    const flags = Math.floor(key / BRENT_KEY);
-    return `#define COLOR_VARIANT ${k % FRACTIONAL_KEY}\n${k >= FRACTIONAL_KEY ? "#define FRACTIONAL_POWER\n" : ""}${flags & 1 ? "#define INTERIOR_BRENT\n" : ""}${flags & 2 ? "#define INTERIOR_MASK\n" : ""}${FRAG_SRC}`;
-  };
+  const variantSource = (key) => `#define COLOR_VARIANT ${key % FRACTIONAL_KEY}\n${key >= FRACTIONAL_KEY ? "#define FRACTIONAL_POWER\n" : ""}${FRAG_SRC}`;
   const UNIFORMS = ["resolution", "center", "scale", "rotCos", "rotSin", "flipY", "maxIter", "ftype", "power", "isJulia",
     "juliaC", "newtonRoots", "newtonCustom", "phoenixP", "lut", "style", "density", "offset", "pixelSize", "trapCenter", "digitDepth", "digitLevel",
     "digitCenter", "digitScale", "cellHole", "digitCycle", "subPixelColor", "apoW0", "apoK", "apoL", "apoFlip", "apoRescale",
     "apoSteps", "apoCapColor", "jitter", "usePerturbation", "refOrbitTex", "refOrbitLen", "critOffset",
-    "critLen", "refTexWidth", "refOffset", "sineL0", "trapLo", "trapHi", "trapProbe", "brentEps2", "maskTex", "maskOn"];
+    "critLen", "refTexWidth", "refOffset", "sineL0", "trapLo", "trapHi", "trapProbe"];
   function fractalEntry(variant, p) {
     const entry = { prog: p, u: Object.fromEntries(UNIFORMS.map((n) => [n, gl.getUniformLocation(p, `u_${n}`)])) };
     programs.set(variant, entry);
@@ -241,13 +232,6 @@ export function createFractalRenderer(canvas, host) {
   function drawToCanvas(sampleIndex) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
-    // SPIKE step 1: a refinement pass leaves alone the pixels the mask (built after sample 0) marked as interior.
-    const skip = maskWanted && !maskViaShader && maskValid && sampleIndex > 0;
-    if (skip) {
-      gl.enable(gl.STENCIL_TEST);
-      gl.stencilFunc(gl.NOTEQUAL, 1, 0xff);
-      gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
-    }
     if (sampleIndex > 0) {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
@@ -255,191 +239,6 @@ export function createFractalRenderer(canvas, host) {
     }
     gl.drawArrays(gl.TRIANGLES, 0, 6);
     gl.disable(gl.BLEND);
-    if (skip) gl.disable(gl.STENCIL_TEST);
-    // (the canvas after pass N-1 is the mean of samples 0..N-1, black only where all of them were: so the mask of N samples is built then)
-    if (maskWanted && sampleIndex === (maskViaShader ? Diag.spikeTuning.maskN - 1 : 0)) {
-      if (maskViaShader) buildShaderMask(); else buildInteriorMask();
-      maskValid = true;
-    }
-  }
-
-  // SPIKE step 1, second form (Diag.interior & 4): the same mask, but written into a texture (white = interior, from the
-  // 3x3 test below) that the escape-time program itself reads at its first line and returns black on, instead of a stencil test.
-  const MASK2_FRAG_SRC = `
-precision highp float;
-uniform sampler2D u_img;
-uniform vec2 u_res;
-uniform float u_r;
-void main() {
-  float interior = 1.0;
-  for (int dy = -3; dy <= 3; dy++) {
-    for (int dx = -3; dx <= 3; dx++) {
-      if (abs(float(dx)) > u_r || abs(float(dy)) > u_r) continue;
-      vec3 c = texture2D(u_img, (gl_FragCoord.xy + vec2(float(dx), float(dy))) / u_res).rgb;
-      if (c.r + c.g + c.b > 0.0) interior = 0.0;
-    }
-  }
-  gl_FragColor = vec4(interior, 0.0, 0.0, 1.0);
-}
-`;
-  let maskViaShader = false; // this pass's step 1 is the shader's early return
-  let maskTex2 = null, maskFbo = null, maskProg2 = null, maskImg2 = null, maskRes2 = null, maskR2 = null, mask2W = 0, mask2H = 0;
-  function makeMaskTarget() {
-    const t = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    maskFbo = gl.createFramebuffer();
-    return t;
-  }
-  function buildShaderMask() {
-    spikeStats.maskCalls++;
-    if (!maskProg2) {
-      maskProg2 = link(MASK2_FRAG_SRC, VERT_SRC, "interior mask 2");
-      maskImg2 = gl.getUniformLocation(maskProg2, "u_img");
-      maskRes2 = gl.getUniformLocation(maskProg2, "u_res");
-      maskR2 = gl.getUniformLocation(maskProg2, "u_r");
-    }
-    const prev = gl.getParameter(gl.CURRENT_PROGRAM);
-    if (!maskTex) {
-      maskTex = gl.createTexture();
-      gl.activeTexture(gl.TEXTURE5);
-      gl.bindTexture(gl.TEXTURE_2D, maskTex);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    }
-    gl.activeTexture(gl.TEXTURE5);
-    gl.bindTexture(gl.TEXTURE_2D, maskTex);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    if (maskW !== canvas.width || maskH !== canvas.height) {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, canvas.width, canvas.height, 0, gl.RGB, gl.UNSIGNED_BYTE, null);
-      maskW = canvas.width; maskH = canvas.height;
-    }
-    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, canvas.width, canvas.height);
-    gl.activeTexture(gl.TEXTURE6);
-    gl.bindTexture(gl.TEXTURE_2D, maskTex2);
-    if (mask2W !== canvas.width || mask2H !== canvas.height) {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, canvas.width, canvas.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      mask2W = canvas.width; mask2H = canvas.height;
-    }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, maskFbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, maskTex2, 0);
-    gl.useProgram(maskProg2);
-    gl.uniform1i(maskImg2, 5);
-    gl.uniform2f(maskRes2, canvas.width, canvas.height);
-    gl.uniform1f(maskR2, Diag.spikeTuning.maskR);
-    gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.useProgram(prev);
-    gl.activeTexture(gl.TEXTURE0);
-  }
-
-  // SPIKE step 1 (Diag.interior & 1): after sample 0 is on the canvas, copy it to a texture and mark in the stencil
-  // buffer every pixel whose 3x3 neighbourhood is pure black there (the interior; the Smooth palettes never start at
-  // exactly 0, 0, 0, Fire and Grayscale do, see the report). Refinement passes then skip the marked pixels with a
-  // stencil test, which the GPU can do before running the fragment shader.
-  const MASK_FRAG_SRC = `
-precision highp float;
-uniform sampler2D u_img;
-uniform vec2 u_res;
-void main() {
-  for (int dy = -1; dy <= 1; dy++) {
-    for (int dx = -1; dx <= 1; dx++) {
-      vec3 c = texture2D(u_img, (gl_FragCoord.xy + vec2(float(dx), float(dy))) / u_res).rgb;
-      if (c.r + c.g + c.b > 0.0) discard;
-    }
-  }
-  gl_FragColor = vec4(0.0);
-}
-`;
-  let maskWanted = false; // this pass is an escape-time one and step 1 is on
-  let maskValid = false; // the stencil holds the mask of the sample 0 now on the canvas
-  let maskProg = null, maskTex = null, maskImg = null, maskRes = null, maskW = 0, maskH = 0;
-  const spikeStats = { probeMs: 0, brentOn: false, blackShare: 0, probes: 0, maskCalls: 0 };
-  function buildInteriorMask() {
-    spikeStats.maskCalls++;
-    if (!maskProg) {
-      maskProg = link(MASK_FRAG_SRC, VERT_SRC, "interior mask");
-      maskImg = gl.getUniformLocation(maskProg, "u_img");
-      maskRes = gl.getUniformLocation(maskProg, "u_res");
-      maskTex = gl.createTexture();
-      gl.activeTexture(gl.TEXTURE5);
-      gl.bindTexture(gl.TEXTURE_2D, maskTex);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    }
-    const prev = gl.getParameter(gl.CURRENT_PROGRAM);
-    gl.activeTexture(gl.TEXTURE5);
-    gl.bindTexture(gl.TEXTURE_2D, maskTex);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    // (storage allocated once per canvas size, then copied into: copyTexImage2D redefines the texture every time)
-    if (maskW !== canvas.width || maskH !== canvas.height) {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, canvas.width, canvas.height, 0, gl.RGB, gl.UNSIGNED_BYTE, null);
-      maskW = canvas.width; maskH = canvas.height;
-    }
-    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, canvas.width, canvas.height);
-    gl.useProgram(maskProg);
-    gl.uniform1i(maskImg, 5);
-    gl.uniform2f(maskRes, canvas.width, canvas.height);
-    gl.clearStencil(0);
-    gl.clear(gl.STENCIL_BUFFER_BIT);
-    gl.enable(gl.STENCIL_TEST);
-    gl.stencilFunc(gl.ALWAYS, 1, 0xff);
-    gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
-    gl.colorMask(false, false, false, false);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
-    gl.colorMask(true, true, true, true);
-    gl.disable(gl.STENCIL_TEST);
-    gl.useProgram(prev);
-    gl.activeTexture(gl.TEXTURE0);
-  }
-
-  // SPIKE step 2 (Diag.interior & 2): does this view have interior worth Brent's check? A small copy of the view (the
-  // trap probe's size) is drawn with the ordinary program and read back; the share of exactly black pixels decides.
-  // Decided once per view (not during a gesture, which keeps the last answer).
-  let brentDecision = null; // { key, on }
-  function brentProbe(u, state) {
-    const t0 = performance.now();
-    const h = TRAP_PROBE_H;
-    const w = Math.max(8, Math.round(h * canvas.width / canvas.height));
-    gl.uniform2f(u.jitter, 0, 0);
-    gl.uniform2f(u.resolution, w, h);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, w, h);
-    gl.disable(gl.BLEND);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
-    const px = new Uint8Array(w * h * 4);
-    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
-    gl.uniform2f(u.jitter, SAMPLE_OFFSETS[0][0], SAMPLE_OFFSETS[0][1]);
-    gl.uniform2f(u.resolution, canvas.width, canvas.height);
-    gl.viewport(0, 0, canvas.width, canvas.height);
-    // Count the black pixels the shader's own cardioid and period-2 bulb shortcut does not already answer for free
-    // (plain Mandelbrot only): those are the ones that run to maxIter and that Brent would shorten.
-    const shortcut = state.ftype === FTYPE.ESCAPE && state.power < 2.5 && !state.isJulia;
-    const rc = Math.cos(state.rotation || 0), rs = Math.sin(state.rotation || 0), fy = state.flipY ? -1 : 1;
-    let black = 0;
-    for (let i = 0; i < w * h; i++) {
-      if (px[i * 4] !== 0 || px[i * 4 + 1] !== 0 || px[i * 4 + 2] !== 0) continue;
-      if (shortcut) {
-        const fx = (i % w) + 0.5 - 0.5 * w, fyy = Math.floor(i / w) + 0.5 - 0.5 * h;
-        const ux = fx / h, uy = fyy / h;
-        const x = state.cx + (ux * rc - uy * rs) * state.scale * 2, y = state.cy + (ux * rs + uy * rc) * fy * state.scale * 2;
-        const q = (x - 0.25) * (x - 0.25) + y * y;
-        if (q * (q + x - 0.25) < 0.25 * y * y || (x + 1) * (x + 1) + y * y < 0.0625) continue;
-      }
-      black++;
-    }
-    spikeStats.probeMs = performance.now() - t0;
-    spikeStats.probes++;
-    return black / (w * h);
   }
 
   // Live frames (a flight, a pinch above the deep-zoom threshold) draw one
@@ -829,7 +628,6 @@ void main() {
   function renderPass(state, sampleIndex) {
     // A resize clears the canvas, so there's nothing left to blend into.
     if (resize()) sampleIndex = 0;
-    maskWanted = false; // (SPIKE, set again for the escape-time passes below)
     if (sampleIndex === 0) {
       // A deep view also remembers its exact center, so the gesture preview can place the snapshot by the
       // difference of two exact centers (see renderPreview).
@@ -853,10 +651,7 @@ void main() {
       return "perturbation + fixed point";
     }
     const cs = colorStyleFor(state);
-    // (SPIKE: the program-binding and its per-pass uniforms are a function so the Brent variant can be bound the same way.)
-    const bindEscape = (variantKey) => {
-    const entry = fractalProgram(variantKey);
-    const { prog, u } = entry;
+    const { prog, u } = fractalProgram(cs.variant + (isFractionalPower(state) ? FRACTIONAL_KEY : 0));
     gl.useProgram(prog);
     const jitter = SAMPLE_OFFSETS[sampleIndex];
     gl.uniform2f(u.jitter, jitter[0], jitter[1]);
@@ -885,14 +680,6 @@ void main() {
     gl.uniform1f(u.pixelSize, 2 * state.scale / (canvas.clientHeight || canvas.height / dpr));
     gl.uniform2f(u.trapCenter, cs.trap[0], cs.trap[1]);
     gl.uniform1i(u.trapProbe, 0);
-    return entry;
-    };
-    const spike = Diag.interior || 0;
-    const escapeFamily = state.ftype === FTYPE.ESCAPE || state.ftype === FTYPE.SHIP || state.ftype === FTYPE.TRICORN
-      || state.ftype === FTYPE.CELTIC || state.ftype === FTYPE.PHOENIX;
-    const maskShader = (spike & 4) !== 0 && escapeFamily; // step 1 by the shader's own early return
-    const baseKey = cs.variant + (isFractionalPower(state) ? FRACTIONAL_KEY : 0) + (maskShader ? MASKRET_KEY : 0);
-    let { u } = bindEscape(baseKey);
     // Per view, not per pass: every later sample in a refinement chain is
     // the same view (any change restarts at sample 0), and the program
     // keeps its uniforms between draws.
@@ -952,48 +739,6 @@ void main() {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, lutTex);
     gl.uniform1i(u.lut, 0);
-
-    // SPIKE (Diag.interior, off by default: this block does nothing and the lines above are the shipped ones).
-    maskWanted = ((spike & 1) !== 0 || maskShader) && escapeFamily;
-    maskViaShader = maskShader;
-    if (sampleIndex === 0) maskValid = false;
-    if (maskShader) {
-      gl.uniform1f(u.maskOn, maskValid && sampleIndex > 0 ? 1 : 0);
-      gl.activeTexture(gl.TEXTURE6);
-      gl.bindTexture(gl.TEXTURE_2D, maskTex2 || (maskTex2 = makeMaskTarget()));
-      gl.uniform1i(u.maskTex, 6);
-      gl.activeTexture(gl.TEXTURE0);
-    }
-    // Step 2: only the plain float32 path, the Smooth/Bands program, and a view the probe says has interior.
-    if ((spike & 2) !== 0 && escapeFamily && !usePerturbation && cs.variant === 0) {
-      const key = [state.ftype, state.cx, state.cy, state.scale, state.rotation || 0, !!state.flipY, state.power, state.maxIter,
-        state.isJulia, state.juliaC[0], state.juliaC[1], canvas.width, canvas.height].join(",");
-      if (sampleIndex === 0 && (!brentDecision || (brentDecision.key !== key && !host.isInteracting()))) {
-        const share = brentProbe(u, state);
-        brentDecision = { key, on: share >= Diag.spikeTuning.brentMin };
-        spikeStats.blackShare = share;
-      }
-      spikeStats.brentOn = !!(brentDecision && brentDecision.on);
-      if (spikeStats.brentOn) {
-        ({ u } = bindEscape(baseKey + BRENT_KEY));
-        gl.uniform1i(u.usePerturbation, 0);
-        if (maskShader) {
-          gl.uniform1f(u.maskOn, maskValid && sampleIndex > 0 ? 1 : 0);
-          gl.activeTexture(gl.TEXTURE6);
-          gl.bindTexture(gl.TEXTURE_2D, maskTex2);
-          gl.uniform1i(u.maskTex, 6);
-        }
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, lutTex);
-        gl.uniform1i(u.lut, 0);
-        // Epsilon scales with the zoom: K canvas pixels in the complex plane (a pixel is 2*scale/height), never under 1e-6
-        // (float32 noise on an orbit near |z| = 1 is ~1e-7).
-        const eps = Math.max(1e-6, Diag.spikeTuning.brentEps * 2 * state.scale / canvas.height);
-        gl.uniform1f(u.brentEps2, eps * eps);
-      }
-    } else {
-      spikeStats.brentOn = false;
-    }
 
     if (!usePerturbation) {
       if (cs.variant === 3) updateTrapRange(u, state, cs, sampleIndex);
@@ -1166,7 +911,6 @@ void main() {
     get newtonDeepSupported() { return newtonDeep !== false; },
     get phoenixDeepSupported() { return phoenixDeep !== false; },
     webgl2: isWebGL2,
-    spikeStats,
     get dpr() { return dpr; },
   };
 }
