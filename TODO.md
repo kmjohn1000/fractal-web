@@ -864,8 +864,39 @@ Buffalo/Lambda first (quick win; Celtic is done, 1.16.0); distance estimation be
         the probe; not for the deep-zoom (perturbation) path
       - Rejected: derivative-based interior test, GPU Mariani–Silver
         rectangle fill, lowering maxIter
-      - All timings were headless (SwiftShader); measure on a phone GPU
-        before building
+      - The October timings above were headless (SwiftShader)
+      - SPIKE 2026-12-01 on a real GPU (Apple M3 through ANGLE Metal, a
+        phone-sized 786x1518 buffer; branch
+        `worktree-agent-a0bcf4a0c477f9e9d`, commit `2e0d48f`, not merged;
+        flags `#interior=N`, off by default, default-identity clean):
+        - Step 1 as a shader early return from a mask texture
+          (`#interior=4`): refinement passes 2 to 16 run 1.6x to 4.2x
+          faster on views with a real interior (Tricorn 1.6x, Ship 2.2x,
+          rabbit 2.4x, Phoenix 2.9x, Airplane Minibrot 4.1x, Multibrot³
+          4.2x), about 1.1x on the whole Mandelbrot set (the cardioid
+          shortcut already covers it), 1.2x on a perturbation minibrot, no
+          change on filament and deep views; the first pass costs 0.3 to
+          1.5 ms more. As a stencil test (`#interior=1`) it saved nothing
+          on this GPU
+        - Step 1 is not pixel-clean: the 3x3 rule leaves specks where a
+          later sample would have colored a pixel (up to 687 of 1.2 M
+          pixels, on the Ship; largest channel difference about 120 of
+          255). A stricter rule (5x5, or black in two samples) was not
+          tried
+        - Step 2 (Brent, `#interior=2`): 2.6x to 2.8x on the rabbit, 1.3x
+          on Multibrot³, but 15 to 50% slower on the Ship, the Tricorn and
+          Elephant Valley, and the probe turned it on there (wrong on 3 of
+          8 interior views at phone size, 5 of 8 at desktop size). The
+          spike's advice: don't build step 2
+        - Not measured: a phone GPU (a landing page for it:
+          `python3 interior_spike_server.py` in the spike's worktree, port
+          8811), battery and heat, dual view's Julia pane, palettes that
+          start at pure black (they still need the 1/255 floor), whether
+          the specks show to the eye
+        - Found on the way: the local default-identity references for
+          `multibrot-open` and `multibrot-spiral-galaxy` are stale on
+          `main` (they fail on an unchanged checkout); re-record them
+          before the next release check
 - [ ] "Learn more" link to each fractal's Wikipedia article, e.g. in the
       info card next to the blurb above (user idea 2026-10-13). A `wiki`
       field per FRACTAL_CONFIGS/EXTRA_MODES entry, taken from
