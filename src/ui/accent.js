@@ -1,4 +1,4 @@
-// The accent color of the selected states (picker rings, active buttons, slider fill, the sheets' "Done"),
+// The accent color of the selected states (picker rings, active buttons, slider fill),
 // taken from the current palette's bright end instead of one fixed blue, so the controls match the art.
 // index.html declares --accent, --accent-rgb and --accent-fill on :root (the original iOS blue, which is
 // also what stays when a palette has no usable color, like a grey ramp); syncAccent() overwrites them.

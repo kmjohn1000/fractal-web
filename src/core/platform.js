@@ -42,6 +42,7 @@ export const Platform = (() => {
             Haptics: reg("Haptics"),
             Filesystem: reg("Filesystem"),
             SavePhoto: reg("SavePhoto"), // app-local, ios/App/App/FractalBridgeViewController.swift
+            SaveFile: reg("SaveFile"), // app-local, same file: the system's Save to Files picker
             RateApp: reg("RateApp"), // app-local, same file
             OpenLink: reg("OpenLink"), // app-local, same file: opens a Wikipedia article in an in-app Safari view
             Shake: reg("Shake"), // app-local, same file: a "shake" event when the phone is shaken
@@ -254,6 +255,21 @@ export const Platform = (() => {
       await SavePhoto.save({ data: await blobToBase64(blob) });
       Haptics.notification({ type: "SUCCESS" }).catch(() => {});
       return true;
+    },
+
+    // Whether to offer "Save to Files": the app only. On the web, Save image
+    // already downloads the file to wherever the browser puts downloads.
+    canSaveToFiles: isNative,
+
+    // App: iOS's Save to Files picker, where the person chooses the folder.
+    // Resolves true once a place was picked, false when the picker was
+    // cancelled (and on the web, where it isn't offered).
+    async saveToFiles(blob, fileName) {
+      if (!isNative) return false;
+      const { SaveFile, Haptics } = await plugins();
+      const { saved } = await SaveFile.save({ data: await blobToBase64(blob), fileName });
+      if (saved) Haptics.notification({ type: "SUCCESS" }).catch(() => {});
+      return !!saved;
     },
 
     // System share sheet with the image (where supported) and link.

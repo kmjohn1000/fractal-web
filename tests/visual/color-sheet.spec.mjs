@@ -250,10 +250,10 @@ test.describe("the Color sheet", () => {
       await expect(page.locator('#colorSheet [aria-label="Style"], #colorSheet [aria-label="Looks"], #colorSheet input'), `${f}: no styles, Looks or sliders`).toHaveCount(0);
       await expect(page.locator('#colorSheet [aria-label="Palette"] [role="radio"]'), f).toHaveCount(await page.evaluate(() => COLORMAPS.length));
       await expect(page.locator("#colormapBtn"), f).toHaveAttribute("aria-label", /^Choose palette \(/);
-      // Picking a palette works there too, and Done closes it.
+      // Picking a palette works there too, and the close X closes it.
       await page.locator('#colorSheet [aria-label="Palette"] [aria-label="Glacier"]').click();
       expect(await page.evaluate(() => COLORMAPS[colormapIndex].name), f).toBe("Glacier");
-      await page.locator("#colorSheet .done").click();
+      await page.locator("#colorSheet .close").click();
       await expect(page.locator("#colorSheet"), f).not.toHaveClass(/open/);
     }
     // Back on a fractal the styles apply to, the full sheet returns.
@@ -317,14 +317,17 @@ test.describe("the Color sheet", () => {
     }
   });
 
-  test("Done, the color button, Escape and a plain tap on the fractal close it; a drag or a pinch leaves it open", async ({ page }) => {
+  test("the close X, the color button, Escape and a plain tap on the fractal close it; a drag or a pinch leaves it open", async ({ page }) => {
     const open = () => page.locator("#colormapBtn").click();
     const closed = () => expect(page.locator("#colorSheet")).not.toHaveClass(/open/);
     const stillOpen = () => expect(page.locator("#colorSheet")).toHaveClass(/open/);
     await open();
-    const done = page.locator("#colorSheet .done");
-    expect((await done.boundingBox()).height, "Done is a 44 pt target").toBeGreaterThanOrEqual(44);
-    await expect(done, "Done's accessible name contains its visible text").toHaveAccessibleName("Done");
+    const done = page.locator("#colorSheet .close");
+    const xBox = await done.boundingBox();
+    expect(Math.min(xBox.width, xBox.height), "the close X is a 44 pt target").toBeGreaterThanOrEqual(44);
+    await expect(done, "the X has no text, so it is named").toHaveAccessibleName("Close");
+    await expect(done.locator("svg"), "a drawn X, hidden from screen readers").toHaveAttribute("aria-hidden", "true");
+    await expect(page.locator("#colorSheet .head > :last-child"), "the last thing in the head").toHaveClass(/\bclose\b/);
     await done.click();
     await closed();
     await open();

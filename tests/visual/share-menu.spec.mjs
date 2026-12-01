@@ -4,7 +4,7 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 
-/* global buildShareUrl, pendingCapture, els */
+/* global buildShareUrl, pendingCapture, els, Platform */
 
 const DRIVER = new URL("../driver.js", import.meta.url).pathname;
 const PNG_MAGIC = [137, 80, 78, 71, 13, 10, 26, 10];
@@ -102,6 +102,52 @@ test("Save image downloads a PNG named for the fractal and closes the menu", asy
   expect(download.suggestedFilename()).toMatch(/^fractal-web-.+-\d{4}-\d\d-\d\d\.png$/);
   expect(Array.from(readFileSync(await download.path()).subarray(0, 8))).toEqual(PNG_MAGIC);
   await expect(menu(page)).not.toHaveClass(/\bopen\b/);
+});
+
+// Save to Files is the app's (iOS's own picker, through a native plugin that cannot run here): the row is
+// hidden on the web, and its handler is checked with Platform.saveToFiles replaced by a recorder.
+test("Save to Files is not offered on the web", async ({ page }) => {
+  await load(page);
+  expect(await page.evaluate(async () => [Platform.canSaveToFiles, await Platform.saveToFiles(new Blob(["x"]), "x.png")])).toEqual([false, false]);
+  await openMenu(page);
+  await expect(page.locator("#shareFilesBtn")).toBeHidden();
+  await expect(page.locator("#shareMenu button:visible").first(), "Save image is still first").toHaveId("shareSaveBtn");
+});
+
+test("Save to Files hands the capture and the file name to the platform; saved says so, cancelled just closes", async ({ page }) => {
+  await load(page);
+  const files = page.locator("#shareFilesBtn");
+  const stub = (saved) => page.evaluate((answer) => {
+    els.shareFilesBtn.classList.remove("hidden"); // as in the app
+    window["__files"] = [];
+    Platform.saveToFiles = async (blob, name) => { window["__files"].push({ type: blob.type, size: blob.size, name }); return answer; };
+  }, saved);
+
+  await stub(true);
+  await openMenu(page);
+  await expect(files, "the second row, after Save image").toHaveText("Save to Files");
+  expect(await page.evaluate(() => els.shareFilesBtn.previousElementSibling.id)).toBe("shareSaveBtn");
+  await files.click();
+  await expect(files).toHaveText("Saved!");
+  const [sent] = await page.evaluate(() => window["__files"]);
+  expect(sent.type).toBe("image/png");
+  expect(sent.size).toBeGreaterThan(1000);
+  expect(sent.name).toMatch(/^fractal-web-.+-\d{4}-\d\d-\d\d\.png$/);
+  await expect(files).toHaveText("Save to Files", { timeout: 5000 });
+  await expect(menu(page)).not.toHaveClass(/\bopen\b/);
+
+  await stub(false);
+  await openMenu(page);
+  await files.click();
+  await expect(menu(page), "a cancelled picker closes the menu").not.toHaveClass(/\bopen\b/);
+  await expect(files).toHaveText("Save to Files");
+
+  // A failure is reported, not swallowed.
+  await page.evaluate(() => { Platform.saveToFiles = async () => { throw new Error("no room"); }; });
+  await openMenu(page);
+  await files.click();
+  await expect(page.locator("#errorBanner")).toContainText("Save to Files failed: no room");
+  await page.evaluate(() => document.getElementById("errorBanner").classList.add("hidden"));
 });
 
 test("Copy link copies the current share link, says so, then restores the label and closes", async ({ page }) => {

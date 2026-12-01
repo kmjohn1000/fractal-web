@@ -348,6 +348,23 @@ export function colorSheetOpeningTab() {
   return currentLookId() ? "looks" : "custom";
 }
 
+// The close button at the right of a sheet's head (this sheet's and the Places sheet's): a drawn X on the toolbar
+// icons' 24 px grid, stroke 2, 44 px square. `data-key` "close" is what renderColorSheet's focus restore reads.
+export function sheetCloseButton(onClick) {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  for (const [k, v] of Object.entries({
+    class: "closeIcon", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2",
+    "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", focusable: "false",
+  })) svg.setAttribute(k, v);
+  const path = document.createElementNS(NS, "path");
+  path.setAttribute("d", "M6 6l12 12M18 6L6 18");
+  svg.append(path);
+  const b = colorSheetEl("button", { class: "close", type: "button", "data-key": "close", "aria-label": "Close", title: "Close" }, svg);
+  b.addEventListener("click", onClick);
+  return b;
+}
+
 // Rebuilds the sheet for the current state (unless it is already built for
 // it), keeping the focused control and the scroll position (the sliders aren't
 // rebuilt while dragged, see their input handlers). Both tabs are always
@@ -361,10 +378,9 @@ export function renderColorSheet() {
   sheet.dataset.stateKey = key;
   const focusKey = document.activeElement?.dataset?.key;
   const scrollTop = sheet.scrollTop;
-  const done = colorSheetEl("button", { class: "done", "data-key": "done" }, "Done");
-  done.addEventListener("click", () => els.colorSheet.classList.remove("open"));
+  const done = sheetCloseButton(() => els.colorSheet.classList.remove("open"));
   if (colorSheetSolid) {
-    // A pattern shape: one flat color from a grid, under the same "Color" title and Done as the palette-only sheet.
+    // A pattern shape: one flat color from a grid, under the same "Color" title and close X as the palette-only sheet.
     sheet.classList.add("paletteOnly");
     sheet.replaceChildren(
       colorSheetEl("div", { class: "head" }, colorSheetEl("p", { class: "title" }, "Color"), done),
@@ -460,7 +476,7 @@ export function openSolidColorSheet(key) {
   els.colorSheet.querySelector(".pal.active")?.scrollIntoView({ block: "nearest" });
 }
 
-// Closing: Done, the color button, Escape, or a plain TAP on the fractal. A
+// Closing: the close X, the color button, Escape, or a plain TAP on the fractal. A
 // drag, pinch or twist on it leaves the sheet open, so you can move to another
 // spot and watch a style change live. Anything else outside the sheet (a
 // toolbar button, a slider) closes it at once, as before. The tap that closes

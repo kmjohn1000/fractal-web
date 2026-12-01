@@ -105,7 +105,8 @@ test.describe("opening and closing", () => {
     await page.locator("#fractalTypeRow .placesRow").click();
     await expect(page.locator("#placesSheet")).toHaveClass(/open/);
     await expect(page.locator("#fractalTypeRow")).not.toHaveClass(/open/);
-    await page.locator("#placesSheet .done").click();
+    await expect(page.locator("#placesSheet .close"), "the same close X as the Color sheet").toHaveAccessibleName("Close");
+    await page.locator("#placesSheet .close").click();
     await expect(page.locator("#placesSheet")).not.toHaveClass(/open/);
     // The info card's button.
     await page.locator("#hudBtn").click();
@@ -119,7 +120,7 @@ test.describe("opening and closing", () => {
     await expect(page.locator("#hud .hudPlaces")).toHaveAttribute("aria-expanded", "false");
   });
 
-  test("Escape, Done, a tap on the fractal and the other popovers close it; opening it never resizes the canvas", async ({ page }) => {
+  test("Escape, a tap on the fractal and the other popovers close it; opening it never resizes the canvas", async ({ page }) => {
     await page.setViewportSize({ width: 393, height: 852 });
     await load(page);
     const canvas = () => page.evaluate(() => { const r = document.getElementById("mainCanvas").getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; });
