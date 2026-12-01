@@ -42,7 +42,8 @@ shipped): each one changes the listing count, so fixes and polish come first.
 7. CLOSED 2026-11-20 (user): the Mandelbrot family keeps opening unrotated
    (see Explicitly rejected).
 8. Small UI polish: accent color from the colormap, first-launch gesture
-   hint, Haptics at key moments, Copy image in the share menu.
+   hint, Haptics at key moments. (Copy image in the share menu: dropped
+   2026-11-30.)
 9. Surprise-me additions: rare "golden" places, place of the day (small).
 10. Places captions and themed groups (small; uses the sheet that exists).
 11. Learn-more links (medium; needs an in-app browser through `platform.js`
@@ -1101,8 +1102,10 @@ Buffalo/Lambda first (quick win; Celtic is done, 1.16.0); distance estimation be
 - [ ] Home Screen quick actions (long-press the icon): Surprise me, last
       view, random colormap. Swift in the app/scene delegate plus a hook
       into the web app
-- [ ] Copy image (and Save to Files) in the share menu, beside Save to
-      Photos and Copy link; `@capacitor/filesystem` is already installed
+- [x] DROPPED 2026-11-30 (user): Copy image in the share menu. The preview
+      branch `save/copy-image` (`9e8edd1`, never merged) was deleted.
+- [ ] Save to Files in the share menu, beside Save to Photos and Copy
+      link; `@capacitor/filesystem` is already installed
 - [ ] Toolbar touch targets at phone width (found 2026-11-08 on an iPhone 15
       with VoiceOver; the double-tap on "Choose fractal type" landed on the
       "detail" slider and the "Choose colors" button). Measured in headless
