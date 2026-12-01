@@ -12,6 +12,42 @@ import { DEEP_ZOOM_THRESHOLD, FIXED_THIRD, PHOENIX_DEEP_SAMPLES, PHOENIX_EXACT_C
 import { EXACT_FROM, EXACT_ONE, exactCenter, exactFracFor, exactValid, toExact } from "../core/view-math.js?v=1.81.0";
 import { colorStyle, colorStyleFor, styleDrawn, trapRangeFor } from "./color-styles.js?v=1.81.0";
 
+// ---------------------------------------------------------------- interior skip
+// A pixel that never escapes runs to the full iteration count, so an interior-heavy view is the slowest. The refinement passes
+// (the 15 sharpening samples after the first) therefore skip the pixels that are interior: once samples 0 and 1 are on the canvas
+// (their mean is black only where both were), a mask pass marks every pixel whose whole (2R+1)x(2R+1) neighbourhood is exactly
+// black, and passes 2 and later return black there at the shader's first line (blending black into black changes nothing).
+// The wide window and the second sample are what keep the skip from blanking thin filaments and touching rims that a single
+// sample's 3x3 test did (measured 2026-12-01 on an Apple M3, ANGLE Metal, phone-sized 786x1518 buffer, 16 passes against the skip off:
+// up to 24 of 1.2M pixels differ, largest channel difference 33, on Multibrot3, Phoenix, Mandelbrot, Burning Ship, Tricorn,
+// Airplane Minibrot and Elephant Valley; 3x3 on one sample gave up to 687 pixels, largest difference 118. Speed-up of
+// passes 2-16 on the interior views: 1.5x to 2.9x, a few percent slower on views with no interior).
+export const INTERIOR_MASK_RADIUS = 3;
+export const INTERIOR_MASK_SAMPLES = 2;
+// Mask rule: "black" is read from the picture, so it must mean interior only: the escape-time types that draw their interior as
+// flat black (Spider moves its c each step and was not measured; Magnet, Sine, Newton and the digit, Nova and Apollonian shaders
+// have other interiors or none), in the styles that draw it so (glsl ids: Smooth 0, Bands 1, Edge glow 2, Stripes 3, Relief 6;
+// the orbit traps 4 and 5, Halo 7 and Paper cut 8 color the inside). Fire and Grayscale start at exact black, so an escaped pixel
+// can draw black too (the far field, where n clamps to 0); the 7x7 window and the second sample keep that from mattering: measured
+// the same way on three Fire and three Grayscale views (whole Mandelbrot, whole Burning Ship, a broad dark exterior) the
+// differences were within the numbers above (7 px max 30, 6 px max 17, none on the dark exterior), so no palette is excluded.
+export const INTERIOR_MASK_TYPES = [FTYPE.ESCAPE, FTYPE.SHIP, FTYPE.TRICORN, FTYPE.CELTIC, FTYPE.PHOENIX];
+export const INTERIOR_MASK_STYLES = [0, 1, 2, 3, 6];
+export const INTERIOR_MASK_FRAG_SRC = `
+precision highp float;
+uniform sampler2D u_img;
+uniform vec2 u_res;
+void main() {
+  float interior = 1.0;
+  for (int dy = -${INTERIOR_MASK_RADIUS}; dy <= ${INTERIOR_MASK_RADIUS}; dy++) {
+    for (int dx = -${INTERIOR_MASK_RADIUS}; dx <= ${INTERIOR_MASK_RADIUS}; dx++) {
+      vec3 c = texture2D(u_img, (gl_FragCoord.xy + vec2(float(dx), float(dy))) / u_res).rgb;
+      if (c.r + c.g + c.b > 0.0) interior = 0.0;
+    }
+  }
+  gl_FragColor = vec4(interior, 0.0, 0.0, 1.0);
+}
+`;
 // ---------------------------------------------------------------- WebGL renderer factory
 
 // host = { isInteracting(), currentName() }: the two bits of app state a frame depends on, read live
@@ -67,12 +103,18 @@ export function createFractalRenderer(canvas, host) {
   // programs for powers 2 and 3 are compiled exactly as before (every fractional line sits in an #ifdef with the old line in
   // its #else), so a default view draws the same pixels.
   const FRACTIONAL_KEY = 10;
-  const variantSource = (key) => `#define COLOR_VARIANT ${key % FRACTIONAL_KEY}\n${key >= FRACTIONAL_KEY ? "#define FRACTIONAL_POWER\n" : ""}${FRAG_SRC}`;
+  // MASK_KEY added to a key compiles the same program with INTERIOR_MASK (the interior skip's early return), used by the refinement
+  // passes that skip; the keys below it are exactly as before.
+  const MASK_KEY = 100;
+  const variantSource = (key) => {
+    const k = key % MASK_KEY;
+    return `#define COLOR_VARIANT ${k % FRACTIONAL_KEY}\n${k >= FRACTIONAL_KEY ? "#define FRACTIONAL_POWER\n" : ""}${key >= MASK_KEY ? "#define INTERIOR_MASK\n" : ""}${FRAG_SRC}`;
+  };
   const UNIFORMS = ["resolution", "center", "scale", "rotCos", "rotSin", "flipY", "maxIter", "ftype", "power", "isJulia",
     "juliaC", "newtonRoots", "newtonCustom", "phoenixP", "lut", "style", "density", "offset", "pixelSize", "trapCenter", "digitDepth", "digitLevel",
     "digitCenter", "digitScale", "cellHole", "digitCycle", "subPixelColor", "apoW0", "apoK", "apoL", "apoFlip", "apoRescale",
     "apoSteps", "apoCapColor", "jitter", "usePerturbation", "refOrbitTex", "refOrbitLen", "critOffset",
-    "critLen", "refTexWidth", "refOffset", "sineL0", "trapLo", "trapHi", "trapProbe"];
+    "critLen", "refTexWidth", "refOffset", "sineL0", "trapLo", "trapHi", "trapProbe", "maskTex"];
   function fractalEntry(variant, p) {
     const entry = { prog: p, u: Object.fromEntries(UNIFORMS.map((n) => [n, gl.getUniformLocation(p, `u_${n}`)])) };
     programs.set(variant, entry);
@@ -190,8 +232,10 @@ export function createFractalRenderer(canvas, host) {
 
   // Kept for digitSubPixelColor, which samples the LUT on the CPU.
   let lutBytes = null;
+  let lutVersion = 0; // (the interior skip: a new palette ends any mask)
   function setLUT(bytes) {
     lutBytes = bytes;
+    lutVersion++;
     gl.bindTexture(gl.TEXTURE_2D, lutTex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
   }
@@ -239,6 +283,57 @@ export function createFractalRenderer(canvas, host) {
     }
     gl.drawArrays(gl.TRIANGLES, 0, 6);
     gl.disable(gl.BLEND);
+    if (maskBuildNow) buildInteriorMask();
+  }
+
+  // The interior skip (see INTERIOR_MASK_RADIUS). A chain is the passes 0, 1, 2, ... of one picture: it holds the picture's key
+  // (the view, the style, the palette's version, the buffer size), the last pass drawn and whether its mask is built. A pass uses
+  // the mask only if it is the next one of the same chain (renderPass), so a mask never outlives the picture it came from.
+  let maskChain = null; // { key, last, built }
+  let maskBuildNow = false; // the pass being drawn is the last of the mask's samples: build the mask once it is on the canvas
+  let maskProg = null, maskImg = null, maskRes = null, maskCopyTex = null, maskTex = null, maskFbo = null, maskW = 0, maskH = 0;
+  function buildInteriorMask() {
+    maskBuildNow = false;
+    if (!maskProg) {
+      maskProg = link(INTERIOR_MASK_FRAG_SRC, VERT_SRC, "interior mask");
+      maskImg = gl.getUniformLocation(maskProg, "u_img");
+      maskRes = gl.getUniformLocation(maskProg, "u_res");
+      for (const which of ["maskCopyTex", "maskTex"]) {
+        const t = gl.createTexture();
+        gl.activeTexture(which === "maskCopyTex" ? gl.TEXTURE5 : gl.TEXTURE6);
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        if (which === "maskCopyTex") maskCopyTex = t; else maskTex = t;
+      }
+      maskFbo = gl.createFramebuffer();
+    }
+    // Unit 5 takes a copy of the canvas, unit 6 is the mask (the texture the fractal program reads).
+    gl.activeTexture(gl.TEXTURE5);
+    gl.bindTexture(gl.TEXTURE_2D, maskCopyTex);
+    gl.activeTexture(gl.TEXTURE6);
+    gl.bindTexture(gl.TEXTURE_2D, maskTex);
+    if (maskW !== canvas.width || maskH !== canvas.height) {
+      gl.activeTexture(gl.TEXTURE5);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, canvas.width, canvas.height, 0, gl.RGB, gl.UNSIGNED_BYTE, null);
+      gl.activeTexture(gl.TEXTURE6);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, canvas.width, canvas.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      maskW = canvas.width; maskH = canvas.height;
+    }
+    gl.activeTexture(gl.TEXTURE5);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, canvas.width, canvas.height);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, maskFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, maskTex, 0);
+    gl.useProgram(maskProg);
+    gl.uniform1i(maskImg, 5);
+    gl.uniform2f(maskRes, canvas.width, canvas.height);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.activeTexture(gl.TEXTURE0);
+    maskChain.built = true;
   }
 
   // Live frames (a flight, a pinch above the deep-zoom threshold) draw one
@@ -611,9 +706,11 @@ export function createFractalRenderer(canvas, host) {
 
   // Returns which deep-zoom path drew the frame ("perturbation" or
   // "fixed point"), or null for plain float32 -- for the info card.
-  function render(state, sampleIndex = 0) {
+  // passes (optional): how many samples this refinement chain will draw in all, when known (render-layout.js); with fewer than
+  // INTERIOR_MASK_SAMPLES + 1 there is nothing for the interior skip to skip, so no mask is built.
+  function render(state, sampleIndex = 0, passes = 0) {
     const t0 = performance.now();
-    const path = renderPass(state, sampleIndex);
+    const path = renderPass(state, sampleIndex, passes);
     if (Diag.enabled) {
       // The fractal's name (the Julia pane of a dual view is its own row),
       // the path and style, and the kind of pass; a live frame also says if it
@@ -625,7 +722,8 @@ export function createFractalRenderer(canvas, host) {
     return path;
   }
 
-  function renderPass(state, sampleIndex) {
+  function renderPass(state, sampleIndex, passes) {
+    maskBuildNow = false;
     // A resize clears the canvas, so there's nothing left to blend into.
     if (resize()) sampleIndex = 0;
     if (sampleIndex === 0) {
@@ -651,8 +749,29 @@ export function createFractalRenderer(canvas, host) {
       return "perturbation + fixed point";
     }
     const cs = colorStyleFor(state);
-    const { prog, u } = fractalProgram(cs.variant + (isFractionalPower(state) ? FRACTIONAL_KEY : 0));
+    // The interior skip: pass 0 starts a chain for this picture; pass INTERIOR_MASK_SAMPLES - 1 builds its mask once drawn; later
+    // passes use the mask (a program compiled with it) only if they are the next pass of the same chain.
+    let maskVariant = 0;
+    if (Diag.interiorSkip && INTERIOR_MASK_TYPES.includes(state.ftype) && INTERIOR_MASK_STYLES.includes(cs.glsl)) {
+      const key = [state.ftype, state.cx, state.cy, state.scale, state.rotation || 0, !!state.flipY, state.power, state.maxIter, state.isJulia,
+        state.juliaC[0], state.juliaC[1], cs.glsl, cs.density, cs.offset, lutVersion, canvas.width, canvas.height].join(",");
+      if (sampleIndex === 0) maskChain = { key, last: 0, built: false };
+      else if (maskChain && maskChain.key === key && maskChain.last === sampleIndex - 1) maskChain.last = sampleIndex;
+      else maskChain = null;
+      if (maskChain) {
+        maskBuildNow = sampleIndex === INTERIOR_MASK_SAMPLES - 1 && (!passes || passes > INTERIOR_MASK_SAMPLES);
+        if (maskChain.built && sampleIndex >= INTERIOR_MASK_SAMPLES) maskVariant = MASK_KEY;
+      }
+    } else {
+      maskChain = null;
+    }
+    const { prog, u } = fractalProgram(cs.variant + (isFractionalPower(state) ? FRACTIONAL_KEY : 0) + maskVariant);
     gl.useProgram(prog);
+    if (maskVariant) {
+      gl.activeTexture(gl.TEXTURE6);
+      gl.bindTexture(gl.TEXTURE_2D, maskTex);
+      gl.uniform1i(u.maskTex, 6);
+    }
     const jitter = SAMPLE_OFFSETS[sampleIndex];
     gl.uniform2f(u.jitter, jitter[0], jitter[1]);
     gl.uniform2f(u.resolution, canvas.width, canvas.height);
