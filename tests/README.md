@@ -45,6 +45,14 @@ default itself: only deep views are reduced, Save and Share still finish all
 16, `#passes=N` overrides it, and the reduced picture stays the same picture.
 The store screenshot, video, header and oracle scripts pin 16 as well.
 
+The interior skip (`INTERIOR_MASK_*` in `renderer.js`: the sharpening passes after the second leave the interior black, found
+from the first two samples) is on by default and changes a handful of pixels on interior-heavy views by design (at most 24 of
+1.2M on the measured views, none differing by more than 77 of 255). `#interior=0` turns it off and `#interior=1` back on, kept
+like `#passes` (a phone can compare; a test can pin it). `interior-skip.spec.mjs` holds the bound, byte-identity on views with no
+interior and on the styles it leaves alone, and that no mask outlives its picture. The screenshot baselines tolerate those pixels
+(1% of the frame); `default-identity.mjs` does not, so its interior states differ by those few pixels until their references are
+re-recorded.
+
 `vector.spec.mjs` covers the Koch, Pythagoras tree, hexaflake and the four line
 curves (dragon, Hilbert, Gosper, arrowhead), which are drawn from the viewport
 (`kochAdaptive`, `treeAdaptive`, `hexaflakeAdaptive`, `dragonAdaptive`, and

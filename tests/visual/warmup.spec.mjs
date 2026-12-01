@@ -28,7 +28,9 @@ test.afterEach(() => {
   expect(pageErrors, "uncaught page errors").toEqual([]);
 });
 
-const variants = (page) => page.evaluate(() => ({ main: [...mainRenderer.compiledVariants].sort(), julia: [...juliaRenderer.compiledVariants].sort() }));
+// (Keys of 100 and up are the interior skip's mask programs, compiled by a refinement pass the first time a style or fractal needs
+// one, not by this warm-up, so they are left out of what is counted here.)
+const variants = (page) => page.evaluate(() => ({ main: mainRenderer.compiledVariants.filter((k) => k < 100).sort(), julia: juliaRenderer.compiledVariants.filter((k) => k < 100).sort() }));
 
 test("the style variants are compiled once the app is idle, for both panes, and picking a style builds nothing", async ({ page }) => {
   await load(page);
@@ -38,7 +40,7 @@ test("the style variants are compiled once the app is idle, for both panes, and 
   // Picking each style, in either pane's reach, compiles nothing more.
   const after = await page.evaluate(() => {
     for (const style of ["glow", "stripes", "point", "cross", "bands", "smooth"]) { setColorStyle({ style }); renderAll(); }
-    return { main: [...mainRenderer.compiledVariants].sort(), julia: [...juliaRenderer.compiledVariants].sort() };
+    return { main: mainRenderer.compiledVariants.filter((k) => k < 100).sort(), julia: juliaRenderer.compiledVariants.filter((k) => k < 100).sort() };
   });
   expect(after).toEqual({ main: [0, 1, 2, 3], julia: [0, 1, 2, 3] });
 });
