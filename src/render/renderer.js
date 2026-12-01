@@ -19,9 +19,9 @@ import { colorStyle, colorStyleFor, styleDrawn, trapRangeFor } from "./color-sty
 // black, and passes 2 and later return black there at the shader's first line (blending black into black changes nothing).
 // The wide window and the second sample are what keep the skip from blanking thin filaments and touching rims that a single
 // sample's 3x3 test did (measured 2026-12-01 on an Apple M3, ANGLE Metal, phone-sized 786x1518 buffer, 16 passes against the skip off:
-// up to 24 of 1.2M pixels differ, largest channel difference 33, on Multibrot3, Phoenix, Mandelbrot, Burning Ship, Tricorn,
-// Airplane Minibrot and Elephant Valley; 3x3 on one sample gave up to 687 pixels, largest difference 118. Speed-up of
-// passes 2-16 on the interior views: 1.5x to 2.9x, a few percent slower on views with no interior).
+// up to 26 of 1.2M pixels differ, largest channel difference 48 (77 on one pixel of an 800x700 dual-view frame), on Multibrot3,
+// Celtic, Phoenix, Mandelbrot, Burning Ship, Tricorn and Elephant Valley; 3x3 on one sample gave up to 687 pixels, largest difference
+// 118. Speed-up of passes 2-16 on the interior views: 1.2x to 3.4x, within 10% slower on views with no interior).
 export const INTERIOR_MASK_RADIUS = 3;
 export const INTERIOR_MASK_SAMPLES = 2;
 // Mask rule: "black" is read from the picture, so it must mean interior only: the escape-time types that draw their interior as
