@@ -258,12 +258,14 @@ if (Diag.interior !== null) {
     out.textContent = `interior=${Diag.interior}  (tap bench)`;
     const btn = document.createElement("button");
     btn.textContent = `bench interior=${Diag.interior}`;
+    const rule = `rule ${2 * Diag.spikeTuning.maskR + 1}x${2 * Diag.spikeTuning.maskR + 1}, ${Diag.spikeTuning.maskN} sample(s)`;
+    out.textContent = `interior=${Diag.interior}  ${rule}  (tap bench)`;
     btn.style.cssText = "pointer-events:auto;font:600 16px system-ui;padding:10px 16px;border-radius:10px;border:0;background:#fc3;color:#000";
     btn.addEventListener("click", () => {
       out.textContent = "running...";
       setTimeout(() => {
         const b = interiorBench(7);
-        out.textContent = `interior=${b.interior}  ${b.canvas}\nfirst pass ${b.first.toFixed(1)} ms\npasses 2-16 ${b.rest.toFixed(1)} ms\nall 16 ${b.full.toFixed(1)} ms\n`
+        out.textContent = `interior=${b.interior}  ${rule}  ${b.canvas}\nfirst pass ${b.first.toFixed(1)} ms\npasses 2-16 ${b.rest.toFixed(1)} ms\nall 16 ${b.full.toFixed(1)} ms\n`
           + `black share ${(b.blackShare * 100).toFixed(1)}%  brent ${b.brentOn ? "on" : "off"}  probe ${b.probeMs.toFixed(1)} ms\n${b.renderer}`;
         requestRender();
       }, 50);
