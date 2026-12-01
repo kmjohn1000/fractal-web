@@ -11,6 +11,18 @@ Ranked by what reaches App Store users first, then cost and risk. The
 (it was not kept 1.66 to 1.70, when Spider, Magnet and the sine family
 shipped): each one changes the listing count, so fixes and polish come first.
 
+Open, in rank order (the numbers are the 2026-11-10 ranks):
+
+5. The mirrored palette option, the first step of the OKLCH palette item
+   (the biggest visible color upgrade; toggle, seam stays the default).
+9. Surprise-me additions: rare "golden" places, place of the day (small).
+10. Places captions and themed groups (small; uses the sheet that exists).
+11. Learn-more links (medium; needs an in-app browser through `platform.js`
+    and a privacy wording check) or the Minimap (medium; helps keep bearings
+    on deep zooms).
+
+Closed since the ranking (tidied 2026-11-30):
+
 1. DONE 2026-11-15: real-iPhone check of 1.80.4 and 1.80.5 (the user's),
    including VoiceOver on the new canvas label and swipe zoom (the six checks
    are in the 1.80.5 Done entry); the user checked them on the phone with
@@ -19,7 +31,7 @@ shipped): each one changes the listing count, so fixes and polish come first.
    now blend frame to frame, and Reduce Motion dissolves (see Done). Since
    1.84.0 the blend is the Blur dive style (touch and hold the die); Full
    Motion is the default. The user checked 1.84.0 on the iPhone (2026-11-16).
-3. What is left of the accessibility pass: one-finger alternatives (see the
+3. CLOSED 2026-11-21 (user), one-finger alternatives on hold (see the
    Accessibility item). The VoiceOver check ran on the user's iPhone
    2026-11-20 (1.88.3): the toolbar no longer fades with VoiceOver or Switch
    Control on, the die no longer says "collapsed", and VoiceOver zooms through
@@ -34,22 +46,15 @@ shipped): each one changes the listing count, so fixes and polish come first.
    pass 2026-11-21; the one-finger alternatives stay on hold.
 4. DONE 2026-11-20: VoiceOver check of the toolbar buttons' size and spacing;
    every double-tap hit the button it was on (1.88.2), so no layout change.
-5. The mirrored palette option, the first step of the OKLCH palette item
-   (the biggest visible color upgrade; toggle, seam stays the default).
-6. DROPPED 2026-11-16 (user): no saved places in 1.x. The spike branch
-   `worktree-agent-a3886907b2360519d` (`e7d2344`) was never merged and was
-   deleted 2026-11-30; do not port it.
+6. DROPPED 2026-11-16 (user): no saved places in 1.x (see Explicitly
+   rejected).
 7. CLOSED 2026-11-20 (user): the Mandelbrot family keeps opening unrotated
    (see Explicitly rejected).
-8. Small UI polish: accent color from the colormap, first-launch gesture
-   hint, Haptics at key moments. (Copy image in the share menu: dropped
-   2026-11-30.)
-9. Surprise-me additions: rare "golden" places, place of the day (small).
-10. Places captions and themed groups (small; uses the sheet that exists).
-11. Learn-more links (medium; needs an in-app browser through `platform.js`
-    and a privacy wording check) or the Minimap (medium; helps keep bearings
-    on deep zooms).
-12. Shake to roll the dice (medium; app-only, needs a Settings toggle).
+8. DONE: small UI polish. The accent color from the colormap (`997397b`),
+   haptics at key moments (`b975abb`) and the first-run tour (1.82.0) are
+   in; Copy image in the share menu was dropped 2026-11-30 (see Done and
+   Explicitly rejected).
+12. DONE 2026-11-20 (`4be8ade`): shake to roll the dice (see Done).
 
 Taken off this list 2026-11-16 (user): Newton orbits near 0 finishing in
 float32. It stays a note under Code-review leftovers; it comes back only if
@@ -410,64 +415,6 @@ Buffalo/Lambda first (quick win; Celtic is done, 1.16.0); distance estimation be
       Places sheet (sections follow picker order) and `app.spec.mjs` (each key
       appears once) still hold. Tier 2; patch bump. The blurbs are keyed by
       fractal, so a split needs no blurb change (variant B shipped 1.69.0).
-- [x] PARKED 2026-11-05, not building: the user tried the spike on an
-      iPhone (the dev server on the LAN, `#margin=25`): the revealed strip
-      was as sharp as the rest, but the gain is small, because moving or
-      zooming out already fills the undrawn margins in very little time; the
-      spike's cost (about 1.4-1.8x a visible frame's render time per deep
-      view, 8-14 MB on iPhone) is not worth it: the spike proved it can be
-      done, but the margin would need to be much bigger than 25% to matter,
-      and the cost grows with the area drawn. The prototype branch
-      `worktree-agent-a323f50456ab9e0ff` (`b74b631`, never merged) was
-      deleted 2026-11-30; a reopen starts from the notes below. Reopen only
-      if blank edges become a reported problem. Render past the screen edges
-      so a drag reveals image, not blank
-      (user idea 2026-10-15). Where it matters: only deep zoom (scale <
-      1e-3, perturbation). Shallower views already re-render live every
-      drag frame. At depth a drag moves a snapshot of the last frame
-      (`renderPreview`), and anything outside it is flat gray (#111) until
-      the gesture settles and re-renders. Approach (detail tops out at
-      2000 since the 8000 build was rolled back in 1.32.1):
-      - Snapshot into an offscreen framebuffer bigger than the screen (a
-        margin of ~25% per side), and have `renderPreview` sample it
-        (`u_snapRes`/offset already handle a snapshot of a different
-        size).
-      - Fill the margin after the visible frame is done (after its 16
-        supersample passes, one pass, in strips, cancelled by any new
-        view), so it never delays what you see. A 25% margin is ~2.25×
-        the pixels: rendering it up front would make every deep render
-        ~2× slower.
-      - Pinch-out reveals edges too; the margin covers small zoom-outs.
-      - Costs: an extra framebuffer (~27 MB at iPhone dpr 2), more memory
-        pressure (context loss); `chooseReference` must pick from the
-        larger area, or margin pixels may glitch.
-      - Size: ~80–120 lines in the renderer.
-      - SPIKE DONE 2026-11-05 (branch `worktree-agent-a323f50456ab9e0ff`,
-        `b74b631`, not merged, deleted 2026-11-30; opt-in flag `#margin=N`, off by default; the
-        figures are the spike agent's report, run on a Mac GPU in headless
-        Chromium, not re-run by me). Result: it works. After a deep view's
-        last visible pass a 25% ring is drawn into an offscreen RGBA8
-        texture, one strip per frame, cancelled by a new gesture, a new view
-        or a hidden tab. A 22% drag then shows image (0% gray) and the
-        revealed strip's error against a full re-render equals the
-        snapshot's own error (Seahorse 4e-10: mean about 4, p99 about 49)
-        when the ring has the visible frame's sample count; a 1-sample ring
-        is grainy at the seam (mean 16, p99 161). The default output is
-        pixel-identical (`default-identity.mjs`, 30 states) and so is a Save
-        with it on. Cost: the ring is about 1.2-2.4 visible passes per
-        sample, about 1.4-1.8x the visible frame's time at matched samples;
-        the fill never ran before the last visible pass. Memory: one full
-        1.5Wx1.5H texture is 8-14 MB on iPhone and about 51 MB on iPad.
-        Before shipping: four strip textures (1.25x instead of 2.25x) or the
-        snapshot as the ring's center; cap the ring on iPad; reuse the
-        visible reference orbit or compute the larger one off the first
-        frame (about 55-65 ms CPU in one frame); match sample counts (the
-        cost and battery need a decision, 4 samples is the cheaper option);
-        free the ring outside deep zoom; context loss; the Phoenix
-        reference key. Real size is about 180-250 lines plus a spec, not
-        80-120. NOT VERIFIED: phone GPU time, battery and memory, a real
-        two-finger gesture, a real hidden tab, context loss, WebKit, and
-        the full visual suite.
 
 - [ ] Code-review leftovers (2026-10-16; bugs 1-2, the info card and
       Phoenix's threshold were fixed in 1.35.1):
@@ -1053,57 +1000,9 @@ Buffalo/Lambda first (quick win; Celtic is done, 1.16.0); distance estimation be
         during deep flights". Skip video export for now.
       Also a "flyover" (user idea 2026-10-14): a tour between Surprise-me
       places, or an ambient drift along the boundary.
-- [ ] Saved places (bookmarks) (DROPPED for 1.x 2026-11-16, user; the
-      text below is history): save the current view by name inside the app
-      and fly back to it later. Today we only have share links and
-      per-fractal memory that resets on relaunch. Store the full-precision
-      location and colors; decide whether iCloud sync is worth it or
-      local-only is enough. Could reuse the share-link format as the stored
-      view (2026-10-10). Design spike done 2026-10-21, see
-      `docs/saved-places/design.md` (local, git-ignored). User said
-      2026-10-22 they might build it as saved links (stored share links);
-      not approved yet. Whatever it stores must go through the share-link
-      writer, which never carries the `#diag` telemetry flag. A SPIKE exists
-      (2026-11-10, branch `worktree-agent-a3886907b2360519d`, commit
-      `e7d2344`, not merged, not stamped, deleted 2026-11-30): a "Saved" section at the top of
-      the Places sheet (save under a name, rename, delete with a
-      confirmation, tap to cut to it through the share-link path), stored as
-      share-link strings in localStorage (`fractalAtlas.savedPlaces`, schema
-      1, 200 places at most); 262 lines across `src/ui/saved-places.js`,
-      `index.html`, `platform.js`, `places-sheet.js`, `app.js`, `sw.js` and a
-      4-test spec; no thumbnails, no flight, no undo. Open design questions:
-      the list in the Places sheet or a popover behind a new button;
-      localStorage or IndexedDB and native files (thumbnails need them, and
-      iOS can clear localStorage under storage pressure); fly or cut;
-      whether opening keeps or replaces the user's colormap (share links
-      replace it); the suggested-name rule; whether Saved sits above the
-      fold. Not verified: a real phone, VoiceOver, the app's WebView.
-- [ ] Accent color from the active colormap: selected states (picker ring,
-      active buttons, slider fill) use a fixed iOS blue (#3a6ea5/#6cf);
-      derive the accent from the current colormap's bright end instead, so
-      the controls match the art (UI review)
-- [ ] One-time first-launch hint for the gestures (pinch, two-finger twist,
-      tap to recenter in dual view); dismiss on first interaction, remember
-      it in localStorage (UI review)
-- [ ] Haptics at key moments: the Haptics plugin is installed but only fires
-      on a successful save. Candidates: Surprise me landing, the compass
-      snapping to upright, picking a colormap, Reset, crossing 0° while
-      rotating. Keep them subtle, through `platform.js`
-- [ ] Shake to roll the dice (user idea 2026-10-20): shaking the phone does
-      what the Surprise-me die does. App-only. Likely route: override
-      `motionEnded` for `.motionShake` in `FractalBridgeViewController.swift`
-      and forward it to the web app through a small plugin in `platform.js`;
-      that needs no motion-permission prompt (verify), unlike web
-      `devicemotion`, which iOS gates behind `requestPermission()`. Open
-      design points: a Settings toggle so it can't fire while walking or
-      panning, ignoring shakes during a flight or open dialog, a haptic on
-      the shake, and the die button stays as the VoiceOver and non-shake
-      path. Mention it in the listing if it ships (guideline 2.3.1)
-- [ ] Home Screen quick actions (long-press the icon): Surprise me, last
-      view, random colormap. Swift in the app/scene delegate plus a hook
-      into the web app
-- [x] DROPPED 2026-11-30 (user): Copy image in the share menu. The preview
-      branch `save/copy-image` (`9e8edd1`, never merged) was deleted.
+- [ ] Home Screen quick actions, what is left: "last view" and "random
+      colormap" (the Surprise Me action shipped, `0b27fc2`, see Done). Swift
+      in the app/scene delegate plus a hook into the web app
 - [ ] Save to Files in the share menu, beside Save to Photos and Copy
       link; `@capacitor/filesystem` is already installed
 - [ ] Toolbar touch targets at phone width (found 2026-11-08 on an iPhone 15
@@ -1520,8 +1419,92 @@ distance estimation → zoom-to-minibrot / AI discovery.
   slot-in). Proposal and spike plan: see "3D fractals as picker modes"
   under Later
 - Real-time collaborative exploration
+- Render past the screen edges at deep zoom, so a drag reveals image, not
+  blank (user idea 2026-10-15). PARKED 2026-11-05, not building: the user
+  tried the spike on an iPhone (the dev server on the LAN, `#margin=25`):
+  the revealed strip was as sharp as the rest, but the gain is small,
+  because moving or zooming out already fills the undrawn margins in very
+  little time; the spike's cost (about 1.4-1.8x a visible frame's render
+  time per deep view, 8-14 MB on iPhone) is not worth it: the spike proved
+  it can be done, but the margin would need to be much bigger than 25% to
+  matter, and the cost grows with the area drawn. The prototype branch
+  `worktree-agent-a323f50456ab9e0ff` (`b74b631`, never merged) was deleted
+  2026-11-30; a reopen starts from the notes below. Reopen only if blank
+  edges become a reported problem. Where it matters: only deep zoom (scale
+  < 1e-3, perturbation). Shallower views already re-render live every drag
+  frame. At depth a drag moves a snapshot of the last frame
+  (`renderPreview`), and anything outside it is flat gray (#111) until the
+  gesture settles and re-renders. Approach (detail tops out at 2000 since
+  the 8000 build was rolled back in 1.32.1):
+  - Snapshot into an offscreen framebuffer bigger than the screen (a
+    margin of ~25% per side), and have `renderPreview` sample it
+    (`u_snapRes`/offset already handle a snapshot of a different
+    size).
+  - Fill the margin after the visible frame is done (after its 16
+    supersample passes, one pass, in strips, cancelled by any new
+    view), so it never delays what you see. A 25% margin is ~2.25×
+    the pixels: rendering it up front would make every deep render
+    ~2× slower.
+  - Pinch-out reveals edges too; the margin covers small zoom-outs.
+  - Costs: an extra framebuffer (~27 MB at iPhone dpr 2), more memory
+    pressure (context loss); `chooseReference` must pick from the
+    larger area, or margin pixels may glitch.
+  - Size: ~80–120 lines in the renderer.
+  - SPIKE DONE 2026-11-05 (opt-in flag `#margin=N`, off by default; the
+    figures are the spike agent's report, run on a Mac GPU in headless
+    Chromium, not re-run by me). Result: it works. After a deep view's
+    last visible pass a 25% ring is drawn into an offscreen RGBA8
+    texture, one strip per frame, cancelled by a new gesture, a new view
+    or a hidden tab. A 22% drag then shows image (0% gray) and the
+    revealed strip's error against a full re-render equals the
+    snapshot's own error (Seahorse 4e-10: mean about 4, p99 about 49)
+    when the ring has the visible frame's sample count; a 1-sample ring
+    is grainy at the seam (mean 16, p99 161). The default output is
+    pixel-identical (`default-identity.mjs`, 30 states) and so is a Save
+    with it on. Cost: the ring is about 1.2-2.4 visible passes per
+    sample, about 1.4-1.8x the visible frame's time at matched samples;
+    the fill never ran before the last visible pass. Memory: one full
+    1.5Wx1.5H texture is 8-14 MB on iPhone and about 51 MB on iPad.
+    Before shipping: four strip textures (1.25x instead of 2.25x) or the
+    snapshot as the ring's center; cap the ring on iPad; reuse the
+    visible reference orbit or compute the larger one off the first
+    frame (about 55-65 ms CPU in one frame); match sample counts (the
+    cost and battery need a decision, 4 samples is the cheaper option);
+    free the ring outside deep zoom; context loss; the Phoenix
+    reference key. Real size is about 180-250 lines plus a spec, not
+    80-120. NOT VERIFIED: phone GPU time, battery and memory, a real
+    two-finger gesture, a real hidden tab, context loss, WebKit, and
+    the full visual suite.
 
 ## Explicitly rejected
+- Copy image in the share menu (DROPPED 2026-11-30, user). The preview
+  branch `save/copy-image` (`9e8edd1`, never merged) was deleted.
+- Saved places (bookmarks) in 1.x (DROPPED 2026-11-16, user; the text is
+  history): save the current view by name inside the app
+  and fly back to it later. Today we only have share links and
+  per-fractal memory that resets on relaunch. Store the full-precision
+  location and colors; decide whether iCloud sync is worth it or
+  local-only is enough. Could reuse the share-link format as the stored
+  view (2026-10-10). Design spike done 2026-10-21, see
+  `docs/saved-places/design.md` (local, git-ignored). User said
+  2026-10-22 they might build it as saved links (stored share links);
+  not approved yet. Whatever it stores must go through the share-link
+  writer, which never carries the `#diag` telemetry flag. A SPIKE existed
+  (2026-11-10, branch `worktree-agent-a3886907b2360519d`, commit
+  `e7d2344`, not merged, not stamped, deleted 2026-11-30): a "Saved"
+  section at the top of
+  the Places sheet (save under a name, rename, delete with a
+  confirmation, tap to cut to it through the share-link path), stored as
+  share-link strings in localStorage (`fractalAtlas.savedPlaces`, schema
+  1, 200 places at most); 262 lines across `src/ui/saved-places.js`,
+  `index.html`, `platform.js`, `places-sheet.js`, `app.js`, `sw.js` and a
+  4-test spec; no thumbnails, no flight, no undo. Open design questions:
+  the list in the Places sheet or a popover behind a new button;
+  localStorage or IndexedDB and native files (thumbnails need them, and
+  iOS can clear localStorage under storage pressure); fly or cut;
+  whether opening keeps or replaces the user's colormap (share links
+  replace it); the suggested-name rule; whether Saved sits above the
+  fold. Not verified: a real phone, VoiceOver, the app's WebView.
 - Opening the Mandelbrot family rotated 90° on portrait phones (2026-11-20,
   user): the set is wider than tall, so it sits small mid-screen with empty
   space above and below, but the user wants it to keep opening the way it
@@ -1545,6 +1528,12 @@ distance estimation → zoom-to-minibrot / AI discovery.
   below the rebased cell.
 
 ## Done
+- Marked done in the 2026-11-30 tidy (these shipped earlier but were still listed as open; hashes from `git log`, none re-verified in that tidy):
+  - DONE 2026-11-21 (`997397b`, preview, not stamped, no version bump): accent color from the active colormap. Selected states (picker ring, active buttons, slider fill) take the colormap's bright end instead of a fixed iOS blue (UI review item).
+  - DONE 2026-11-21 (`b975abb`, preview): haptics at key moments through `Platform.haptic`: a Surprise-me landing, the compass snapping upright, a palette pick, Reset, a twist through 0 degrees.
+  - DONE 2026-11-20 (`4be8ade`): shake to roll the dice (user idea 2026-10-20). A shake rolls the Surprise-me die in the app; off by default, toggle in the die's menu.
+  - DONE 2026-11-21 (`0b27fc2`): Home Screen quick action Surprise Me. A cold start skips the opening flight and rolls; a warm start acts as the die. "Last view" and "random colormap" stay open under Next.
+  - CLOSED: the one-time first-launch gesture hint (UI review item). The first-run tour (1.82.0, `019057d`) teaches pinch, drag and the two-finger twist; it does not cover "tap to recenter in dual view".
 - DONE 2026-11-25 (`9440dd5`, unreleased, no version bump; pushed to the live site): Multibrot power slider, 2 to 6 (user idea and range 2026-11-25). A "power" slider on Multibrot³ shares the detail slider's row (half each, so the toolbar and the picture keep their size; a separate row changed the picture size in the identity check). Powers other than 2 and 3 draw with their own shader program (`FRACTIONAL_POWER`, an `#ifdef` with each old line in its `#else`; renderer.js program key `variant + 10`), so the default programs are unchanged: a first try that put the branch into the shared loop changed pixels in 10 default states. The view re-fits to the exponent while it is still the opening view (`powerViewBounds`); the exponent is in share links (`pw`, 2..6, lenient), the info card ("Multibrot, power 2.35") and the Julia pane; powers off 2 and 3 have no deep zoom (`isFractionalPower`, floor `FRACTIONAL_POWER_MIN_SCALE` 5e-5) and show a faint seam on the negative real axis (principal branch). Verified (tier 3): lint, stamp, `node scripts/default-identity.mjs check` (all states identical), a float64 comparison of the black interior at p = 2.5, 3.5, 4.5 and 6 (98.95% to 99.45% of 8946 sampled pixels agree; the rest sit on the boundary; a throwaway script, not in the repo, so the oracle gates in `tests/README.md` are not run for it), the new `multibrot-power.spec.mjs` (6 tests) plus `dual`, `share-menu`, `controls-fade`, `link-notice`: 105 passed on webkit-iphone15 and chromium-desktop; the pictures at p = 2, 2.5, 3, 4, 5.37 and 6 and the toolbar looked at. Not verified: a real iPhone (the slider's feel, cost and battery of the extra shader), iPad, VoiceOver, the Places flights at p != 3, a picker thumbnail or Learn-more change (the fractal is the same entry). Open: no deep zoom off 2 and 3; 1 to 2 was left out on purpose (the bailout would have to grow as p nears 1).
 - DONE 2026-11-22 (`c91ae9e`, unreleased, no version bump; pushed to the live site): the rating request no longer lands on top of the first-run tour (seen in the 1.81.0 release's simulator check at Seahorse Valley: two opened days, a view deeper than `REVIEW_DEEP_SCALE` left for 4 s, so `reviewNoteDeep` asked while bubble 1 of 7 was up; the uploaded 1.81.0 build has it). `reviewMaybeAsk` (`review-prompt.js`) now returns false while the tour is on screen (`reviewTourUp`, read from the page because first-run-tour.js's imports lead back to render-layout.js), checked when its delay ends and before anything is written down, so the next good moment after the tour still asks; the same guard covers the ask after a save or share made during the tour. Verified (tier 2): lint, stamp, `review-prompt.spec.mjs` (new case: no ask and nothing stored during the tour, an ask after it) with `first-run-tour` and `share-menu`: 40 passed on webkit-iphone15 and chromium-desktop. Not verified: the app itself (the tour and the rating sheet only show natively).
 - DECIDED 2026-11-22 (user): the store screenshots' place count stays as it is. The `5-burning-ship` promo caption counts `TELEPORT_DESTINATIONS` (162) and the picker's Places row uses `placeCount()` (163, with the animated Four Seasons); the caption keeps 162 because the animation isn't really a place. Nothing changed in `scripts/store-screenshots.mjs`; the picker's row still says 163.
