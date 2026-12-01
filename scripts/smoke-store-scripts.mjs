@@ -78,7 +78,6 @@ const STEPS = [
     check: (s) => { const n = readdirSync(join(s, "icons/places")).filter((f) => f.endsWith(".webp")).length; if (n !== 2) throw new Error(`${n} place thumbnails, expected 2`); } },
   { name: "look-thumbs", script: "render_look_thumbs.mjs", args: [], timeout: 240_000,
     check: (s) => exists(s, "icons/looks/sprite.webp", 5000) },
-  // 2-picker is also the screen store-header's search form puts in its phone frame.
   { name: "store-screenshots", script: "store-screenshots.mjs", args: [VERSION, "--slot=iphone-6.3", "1-deep-zoom", "2-picker", "7-looks"], timeout: 300_000,
     check: (s) => { for (const shot of ["1-deep-zoom", "2-picker", "7-looks"]) {
       sized(s, `${L}/app/iphone-6.3/${shot}.png`, "1206x2622");
@@ -86,7 +85,7 @@ const STEPS = [
     } exists(s, `${L}/renders/captions.json`, 10); } },
   { name: "store-header", script: "store-header.mjs", args: [VERSION], timeout: 240_000,
     check: (s) => sized(s, `${L}/product-page-header-3840x1646.png`, "3840x1646") },
-  { name: "store-header-search", script: "store-header.mjs", args: ["search", VERSION], timeout: 240_000, needs: "store-screenshots",
+  { name: "store-header-search", script: "store-header.mjs", args: ["search", VERSION], timeout: 240_000,
     check: (s) => sized(s, `${L}/search-results-3840x2560.png`, "3840x2560") },
   // --quick renders a tenth of the frames and copies nothing to listing/.
   { name: "make-preview", script: "make-preview.mjs", args: [VERSION, "iphone", "--quick"], timeout: 420_000,
@@ -118,16 +117,9 @@ function run(step, scratch) {
 const scratch = mkdtempSync(join(tmpdir(), "smoke-store-scripts-"));
 const before = snapshot();
 const results = [];
-const failedNames = new Set();
 console.log(`smoke-store-scripts: scratch folder ${scratch}`);
 for (const step of STEPS) {
   if (only && !only.includes(step.name)) continue;
-  // The search asset reads the picker screenshot the store-screenshots step makes.
-  if (step.needs && !existsSync(join(scratch, L, "app/iphone-6.3/2-picker.png"))) {
-    results.push({ name: step.name, status: "SKIP", note: `needs ${step.needs}${failedNames.has(step.needs) ? " (which failed)" : " (not selected)"}`, secs: 0 });
-    console.log(`SKIP  ${step.name}: ${results.at(-1).note}`);
-    continue;
-  }
   const t0 = Date.now();
   const { code, out } = await run(step, scratch);
   let note = "";
@@ -137,7 +129,6 @@ for (const step of STEPS) {
   }
   const secs = Math.round((Date.now() - t0) / 1000);
   results.push({ name: step.name, status: note ? "FAIL" : "ok", note, secs });
-  if (note) failedNames.add(step.name);
   console.log(`${note ? "FAIL" : "ok  "}  ${step.name} (${secs} s)${note ? `: ${note}` : ""}`);
 }
 
