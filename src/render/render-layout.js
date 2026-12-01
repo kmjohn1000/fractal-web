@@ -219,4 +219,58 @@ export function positionCrosshair() {
   }
 }
 
+// SPIKE (interior skipping; Diag.interior, hash "#interior=N"): a timing helper for the Mac script and for the
+// on-screen bench button below. Draws the first pass alone and then the 16 passes of a full refinement, each followed
+// by a 1-pixel readback (which waits for the GPU), `runs` times, and reports the medians in ms.
+export function interiorBench(runs = 7) {
+  const r = mainRenderer;
+  const gl = r.canvas.getContext(r.webgl2 ? "webgl2" : "webgl");
+  const px = new Uint8Array(4);
+  const time = (n) => {
+    const t0 = performance.now();
+    for (let k = 0; k < n; k++) r.render(mainState, k);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    return performance.now() - t0;
+  };
+  const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
+  time(16); // warm-up (compiles, and the probe's first answer)
+  const first = [], rest = [], full = [];
+  for (let i = 0; i < runs; i++) {
+    first.push(time(1));
+    const t0 = performance.now(); // passes 2 to 16 straight after pass 1 (so the mask of pass 1 is the one in use)
+    for (let k = 1; k < 16; k++) r.render(mainState, k);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    rest.push(performance.now() - t0);
+    full.push(time(16));
+  }
+  const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+  return { interior: Diag.interior, first: median(first), rest: median(rest), full: median(full), runs, canvas: `${r.canvas.width}x${r.canvas.height}`,
+    renderer: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : "(masked)", ...r.spikeStats };
+}
+
+// The on-screen bench for a phone, only when the page was opened with #interior=N.
+if (Diag.interior !== null) {
+  window.addEventListener("load", () => {
+    const box = document.createElement("div");
+    box.style.cssText = "position:fixed;left:6px;right:6px;bottom:calc(env(safe-area-inset-bottom) + 70px);z-index:100000;font:12px/1.4 ui-monospace,Menlo,monospace;color:#cfc;pointer-events:none";
+    const out = document.createElement("pre");
+    out.style.cssText = "margin:4px 0 0;white-space:pre-wrap;background:rgba(0,0,0,.8);padding:6px;border-radius:6px";
+    out.textContent = `interior=${Diag.interior}  (tap bench)`;
+    const btn = document.createElement("button");
+    btn.textContent = `bench interior=${Diag.interior}`;
+    btn.style.cssText = "pointer-events:auto;font:600 16px system-ui;padding:10px 16px;border-radius:10px;border:0;background:#fc3;color:#000";
+    btn.addEventListener("click", () => {
+      out.textContent = "running...";
+      setTimeout(() => {
+        const b = interiorBench(7);
+        out.textContent = `interior=${b.interior}  ${b.canvas}\nfirst pass ${b.first.toFixed(1)} ms\npasses 2-16 ${b.rest.toFixed(1)} ms\nall 16 ${b.full.toFixed(1)} ms\n`
+          + `black share ${(b.blackShare * 100).toFixed(1)}%  brent ${b.brentOn ? "on" : "off"}  probe ${b.probeMs.toFixed(1)} ms\n${b.renderer}`;
+        requestRender();
+      }, 50);
+    });
+    box.append(btn, out);
+    document.body.append(box);
+  });
+}
+
 
