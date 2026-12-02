@@ -127,6 +127,9 @@
 //   --force          (post) replace an existing post.md
 //   --resume         skip frames whose file already exists
 //   --passes N       (dive) the app's deep-zoom sharpening passes, 2-16 (default 16)
+//   --relaunch N     (dive) a fresh browser every N frames (default the recipe's relaunchEvery, else 100; 0 = never).
+//                    Headless WebKit crashes after a few hundred dive frames; a crashed frame is also
+//                    retried in a fresh browser (3 tries in a row, then it stops)
 //   --seconds N      (dive) length of the picture (default the recipe's)
 //   --name NAME      work folder name under store-assets/short/ (default the recipe's id)
 //   --out-dir DIR    where the deliverables go (default the recipe's outDir)
@@ -177,6 +180,7 @@ const printOnly = flag("print");
 const force = flag("force");
 const stride = Number(take("stride", 1));
 const passes = Number(take("passes", 16));
+const relaunchEvery = Number(take("relaunch", recipe.relaunchEvery ?? 100));
 const seconds = Number(take("seconds", recipe.seconds ?? 0));
 const name = take("name", recipe.id);
 const outDir = take("out-dir", (recipe.outDir || "").replace(/^~/, homedir()));
@@ -365,7 +369,15 @@ async function openApp({ width, height, dsf = 1, passCount = 16, url = "index.ht
       };
     };
   }, passCount);
-  const close = async () => { await browser.close(); server.kill(); };
+  // (the server has really exited before close returns: a relaunch starts a new one on the same port)
+  const close = async () => {
+    await browser.close().catch(() => {}); // (a crashed browser may already be gone)
+    if (server.exitCode === null && server.signalCode === null) {
+      const exited = new Promise((r) => server.once("exit", r));
+      server.kill();
+      await exited;
+    }
+  };
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -456,50 +468,90 @@ async function renderDiveFrames() {
   mkdirSync(framesDir, { recursive: true });
   const tmpDir = join(workDir, "tmp");
   mkdirSync(tmpDir, { recursive: true });
-  const { page, errors, close } = await startPage(W, H, passes);
+  // Headless WebKit crashes after a few hundred dive frames (no crash report, memory fine), so the
+  // browser is replaced every `relaunchEvery` frames, and a frame that fails (a crash, or a hang past
+  // FRAME_LIMIT_MS) is tried again in a fresh browser, up to 3 times in a row. A fresh page starts from
+  // the recipe's fractal and palette (startPage); every frame sets its own camera, look and palette.
+  const FRAME_LIMIT_MS = 8 * 60_000; // above setFrame's own worst case (60 + 120 + 120 s per layer)
+  let app = await startPage(W, H, passes);
+  const pageErrors = [];
+  let launches = 1, sinceLaunch = 0;
+  const relaunch = async (why) => {
+    pageErrors.push(...app.errors);
+    await app.close();
+    app = await startPage(W, H, passes);
+    launches++;
+    sinceLaunch = 0;
+    console.log(`${why}: fresh browser (launch ${launches})`);
+  };
+  const withLimit = (p, ms, what) => {
+    let timer;
+    const limit = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${what} took over ${ms / 60_000} min`)), ms); });
+    return Promise.race([p.finally(() => clearTimeout(timer)), limit]);
+  };
   const csv = [];
   const t0 = Date.now();
   let done = 0;
-  const shot = (file) => page.screenshot({ path: file, type: "jpeg", quality: 95, animations: "disabled", caret: "hide" });
+  const shot = (file) => app.page.screenshot({ path: file, type: "jpeg", quality: 95, animations: "disabled", caret: "hide" });
+  // One finished frame into `file`; returns the maxIter and scale the page used.
+  const renderFrame = async (i, file, s) => {
+    const page = app.page;
+    const base = { cx: s.cx, cy: s.cy, scale: s.scale, offset: s.offset, rotation: s.rotation, fractal: s.fractal, roots: s.roots, maxIter: s.maxIter, power: s.power };
+    const blended = s.layers.slice(1).filter((l) => l.weight > 0.002);
+    // The base picture; while a further layer (the Bands look) is still dissolving, a
+    // shot of it is blended in over the picture (ImageMagick).
+    // A layer may carry its own `view` ({cx, cy, scale, rotation, offset}, any of them) in place of the shared camera,
+    // so two layers can be two places (a cross-fade between locations).
+    await setFrame(page, { ...base, ...s.layers[0].view, style: s.layers[0].style, density: s.layers[0].density, palette: s.layers[0].palette ?? s.palette }, `frame ${i}`);
+    await shot(blended.length ? join(tmpDir, "layer0.jpg") : file);
+    const it = await page.evaluate("mainState.maxIter");
+    if (blended.length) {
+      let acc = join(tmpDir, "layer0.jpg");
+      for (const [k, l] of blended.entries()) {
+        await setFrame(page, { ...base, ...l.view, style: l.style, density: l.density, palette: l.palette ?? s.palette }, `frame ${i} ${l.style}`);
+        await shot(join(tmpDir, "layerN.jpg"));
+        const r = spawnSync("magick", [acc, join(tmpDir, "layerN.jpg"), "-define", `compose:args=${(l.weight * 100).toFixed(2)}`, "-compose", "blend", "-composite", "-quality", "95", k === blended.length - 1 ? file : join(tmpDir, "acc.jpg")]);
+        if (r.status !== 0) throw new Error(`magick failed: ${r.stderr}`);
+        acc = join(tmpDir, "acc.jpg");
+      }
+    }
+    if (s.dim > 0.002) { // a dip to black (a path's `dim`, 0..1): the finished frame darkened
+      const r = spawnSync("magick", [file, "-fill", "black", "-colorize", `${(Math.min(1, s.dim) * 100).toFixed(1)}%`, "-quality", "95", file]);
+      if (r.status !== 0) throw new Error(`magick failed: ${r.stderr}`);
+    }
+    return { it, scale: await page.evaluate("mainState.scale") };
+  };
   try {
     for (let i = 0; i < Math.min(N, Math.round(until * FPS)); i++) {
       if (only.length ? !only.includes(i) : i % stride && i !== N - 1) continue;
       const file = join(framesDir, `${pad(i)}.jpg`);
       if (resume && existsSync(file)) continue;
       const s = path(i / FPS);
-      const base = { cx: s.cx, cy: s.cy, scale: s.scale, offset: s.offset, rotation: s.rotation, fractal: s.fractal, roots: s.roots, maxIter: s.maxIter, power: s.power };
-      const blended = s.layers.slice(1).filter((l) => l.weight > 0.002);
-      // The base picture; while a further layer (the Bands look) is still dissolving, a
-      // shot of it is blended in over the picture (ImageMagick).
-      // A layer may carry its own `view` ({cx, cy, scale, rotation, offset}, any of them) in place of the shared camera,
-      // so two layers can be two places (a cross-fade between locations).
-      await setFrame(page, { ...base, ...s.layers[0].view, style: s.layers[0].style, density: s.layers[0].density, palette: s.layers[0].palette ?? s.palette }, `frame ${i}`);
-      await shot(blended.length ? join(tmpDir, "layer0.jpg") : file);
-      const it = await page.evaluate("mainState.maxIter");
-      if (blended.length) {
-        let acc = join(tmpDir, "layer0.jpg");
-        for (const [k, l] of blended.entries()) {
-          await setFrame(page, { ...base, ...l.view, style: l.style, density: l.density, palette: l.palette ?? s.palette }, `frame ${i} ${l.style}`);
-          await shot(join(tmpDir, "layerN.jpg"));
-          const r = spawnSync("magick", [acc, join(tmpDir, "layerN.jpg"), "-define", `compose:args=${(l.weight * 100).toFixed(2)}`, "-compose", "blend", "-composite", "-quality", "95", k === blended.length - 1 ? file : join(tmpDir, "acc.jpg")]);
-          if (r.status !== 0) throw new Error(`magick failed: ${r.stderr}`);
-          acc = join(tmpDir, "acc.jpg");
+      if (relaunchEvery > 0 && sinceLaunch >= relaunchEvery) await relaunch(`after ${sinceLaunch} frames`);
+      let got;
+      for (let tries = 1; ; tries++) {
+        try {
+          got = await withLimit(renderFrame(i, file, s), FRAME_LIMIT_MS, `frame ${i}`);
+          break;
+        } catch (e) {
+          if (existsSync(file)) unlinkSync(file); // (a half-made frame must not count for --resume)
+          if (tries >= 3) throw new Error(`frame ${i} failed 3 times in a row, last: ${e.message}`, { cause: e });
+          console.warn(`frame ${i}: ${String(e.message).split("\n")[0]} (try ${tries} of 3)`);
+          await relaunch(`frame ${i}`);
         }
       }
-      if (s.dim > 0.002) { // a dip to black (a path's `dim`, 0..1): the finished frame darkened
-        const r = spawnSync("magick", [file, "-fill", "black", "-colorize", `${(Math.min(1, s.dim) * 100).toFixed(1)}%`, "-quality", "95", file]);
-        if (r.status !== 0) throw new Error(`magick failed: ${r.stderr}`);
-      }
-      csv.push([i, s.t.toFixed(3), (await page.evaluate("mainState.scale")).toExponential(6), it].join(","));
+      sinceLaunch++;
+      csv.push([i, s.t.toFixed(3), got.scale.toExponential(6), got.it].join(","));
       done++;
       if (done % 30 === 0) {
         const el = (Date.now() - t0) / 1000;
-        console.log(`${el.toFixed(0)}s  frame ${i + 1}/${N}  ${(el / done * 1000).toFixed(0)} ms/frame  scale ${s.scale.toExponential(2)}  maxIter ${it}`);
+        console.log(`${el.toFixed(0)}s  frame ${i + 1}/${N}  ${(el / done * 1000).toFixed(0)} ms/frame  scale ${s.scale.toExponential(2)}  maxIter ${got.it}`);
       }
     }
-    if (errors.length) throw new Error(`page errors: ${errors.join("; ")}`);
+    pageErrors.push(...app.errors);
+    if (pageErrors.length) throw new Error(`page errors: ${pageErrors.join("; ")}`);
   } finally {
-    await close();
+    await app.close();
     writeFileSync(join(workDir, stride > 1 ? `actual-stride${stride}.csv` : "actual.csv"), `${resume ? "" : "frame,t,scale,maxIter\n"}${csv.join("\n")}\n`, { flag: resume ? "a" : "w" });
   }
   console.log(`${done} frames in ${((Date.now() - t0) / 1000).toFixed(0)} s (${(done ? (Date.now() - t0) / done : 0).toFixed(0)} ms/frame) -> ${framesDir}`);
