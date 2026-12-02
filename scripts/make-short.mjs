@@ -337,7 +337,19 @@ async function openApp({ width, height, dsf = 1, passCount = 16, url = "index.ht
     if (i > 50) { server.kill(); throw new Error(`the static server didn't start on port ${PORT}`); }
     await sleep(100);
   }
-  const browser = await webkit.launch();
+  // (the server has really exited before close returns: a relaunch starts a new one on the same port)
+  let browser = null;
+  const close = async () => {
+    if (browser) await browser.close().catch(() => {}); // (a crashed browser may already be gone)
+    if (server.exitCode === null && server.signalCode === null) {
+      const exited = new Promise((r) => server.once("exit", r));
+      server.kill();
+      await exited;
+    }
+  };
+  // (a failure while the page opens, such as a crash during page.goto, closes the browser and server before it is thrown)
+  try {
+  browser = await webkit.launch();
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dsf, serviceWorkers: "block" });
   if (replay) await context.route(/\/fern\.js(\?.*)?$/, async (route) => {
     const res = await route.fetch();
@@ -369,15 +381,6 @@ async function openApp({ width, height, dsf = 1, passCount = 16, url = "index.ht
       };
     };
   }, passCount);
-  // (the server has really exited before close returns: a relaunch starts a new one on the same port)
-  const close = async () => {
-    await browser.close().catch(() => {}); // (a crashed browser may already be gone)
-    if (server.exitCode === null && server.signalCode === null) {
-      const exited = new Promise((r) => server.once("exit", r));
-      server.kill();
-      await exited;
-    }
-  };
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -397,6 +400,10 @@ async function openApp({ width, height, dsf = 1, passCount = 16, url = "index.ht
     }
   }
   return { page, errors, close };
+  } catch (e) {
+    await close();
+    throw e;
+  }
 }
 
 // ---------------------------------------------------------------- dive renderer
@@ -404,10 +411,15 @@ async function openApp({ width, height, dsf = 1, passCount = 16, url = "index.ht
 async function startPage(width, height, passCount) {
   const dsf = R.dsf ?? 1;
   const app = await openApp({ width: width / dsf, height: height / dsf, dsf, passCount, fractionalPower: !!R.fractionalPower });
-  await app.page.evaluate(`__vt.fractal(${JSON.stringify(R.fractal || "Mandelbrot")}); window.__curFractal = ${JSON.stringify(R.fractal || "Mandelbrot")}; window.dispatchEvent(new Event('resize'))`);
-  // The palette joins the page's list (the app is not changed), then is picked as a user pick.
-  if (R.palette) await app.page.evaluate(`(() => { COLORMAPS.push(${JSON.stringify(R.palette)}); pickColormap(COLORMAPS.length - 1); })()`);
-  if (R.pageSetup) await app.page.evaluate(R.pageSetup);
+  try {
+    await app.page.evaluate(`__vt.fractal(${JSON.stringify(R.fractal || "Mandelbrot")}); window.__curFractal = ${JSON.stringify(R.fractal || "Mandelbrot")}; window.dispatchEvent(new Event('resize'))`);
+    // The palette joins the page's list (the app is not changed), then is picked as a user pick.
+    if (R.palette) await app.page.evaluate(`(() => { COLORMAPS.push(${JSON.stringify(R.palette)}); pickColormap(COLORMAPS.length - 1); })()`);
+    if (R.pageSetup) await app.page.evaluate(R.pageSetup);
+  } catch (e) {
+    await app.close();
+    throw e;
+  }
   return app;
 }
 
@@ -476,10 +488,20 @@ async function renderDiveFrames() {
   let app = await startPage(W, H, passes);
   const pageErrors = [];
   let launches = 1, sinceLaunch = 0;
+  // (the fresh page can crash while it loads too: up to 5 tries, a few seconds apart)
   const relaunch = async (why) => {
     pageErrors.push(...app.errors);
     await app.close();
-    app = await startPage(W, H, passes);
+    for (let tries = 1; ; tries++) {
+      try {
+        app = await startPage(W, H, passes);
+        break;
+      } catch (e) {
+        if (tries >= 5) throw new Error(`a fresh browser failed to start 5 times in a row, last: ${e.message}`, { cause: e });
+        console.warn(`${why}: the fresh browser failed to start: ${String(e.message).split("\n")[0]} (try ${tries} of 5)`);
+        await sleep(3000);
+      }
+    }
     launches++;
     sinceLaunch = 0;
     console.log(`${why}: fresh browser (launch ${launches})`);
