@@ -101,13 +101,22 @@ async function renderApp(browser, v, style) {
     const cmIndex = `COLORMAPS.findIndex((c) => c.name === ${JSON.stringify(cmap)})`;
     const styleCall = style === "smooth" && density === 1 && shift === 0 ? "" : `
       setColorStyle({ style: ${JSON.stringify(style)}, density: ${density}, offset: ${shift}${trapOverride ? `, trap: ${JSON.stringify(v.trap)}` : ""} });`;
-    await page.evaluate(`(() => {
+    const setView = `(() => {
       __vt.fractal(${JSON.stringify(v.fractal)}, ${cmIndex});
       Object.assign(mainState, { cx: ${v.c[0]}, cy: ${v.c[1]}, scale: ${v.s}, rotation: 0, flipY: ${flip && v.ftype === "ship"}, maxIter: ${v.it}, iterAutoLocked: true,
         baseScale: ${v.s} /* so the orbit traps' depth limit doesn't switch them off at deep views */ });${styleCall}
       requestRender();
-    })()`);
+    })()`;
+    await page.evaluate(setView);
     await waitSettled(page);
+    // A fractal with a toolbar row of its own (Multibrot's power slider) makes the toolbar taller, so the canvas is no longer
+    // TILE high: size the viewport for this fractal's toolbar and set the view again.
+    const fractalToolbarH = await page.evaluate("window.__vt.inspect().controls.h");
+    if (fractalToolbarH !== toolbarH) {
+      await page.setViewportSize({ width: TILE, height: Math.round(TILE + fractalToolbarH) });
+      await page.evaluate(setView);
+      await waitSettled(page);
+    }
     await sleep(300);
     const png = await page.locator("#mainCanvas").screenshot({ animations: "disabled" });
     const state = await page.evaluate("window.__vt.inspect()");
