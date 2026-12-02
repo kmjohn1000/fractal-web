@@ -1063,6 +1063,26 @@ Buffalo/Lambda first (quick win; Celtic is done, 1.16.0); distance estimation be
       On hold (user, 2026-11-15: "hold on that for now").
 - [ ] Website only: try dropping `user-scalable=no` and `maximum-scale=1` so
       visitors can enlarge the page; check on an iPhone that gestures still work.
+- [ ] Store uploads through Apple's App Asset Library (found 2026-12-01,
+      user: "check it out"; not approved to build). App Store Connect API
+      4.5.1 added an asset library: an image is reserved
+      (`POST /v1/appAssetLibraryImages`), its bytes sent to the returned
+      upload operations, then committed (`PATCH ... {"uploaded": true}`), and
+      a placement (`POST /v1/appAssetLibraryPlacements`) puts it on a slot
+      for one localization. Two reasons to care:
+      - The product-page header and the search-results image could be
+        uploaded by a script instead of by hand. Apple's overview names the
+        placement type `PRODUCT_PAGE_HEADER_ASSET`; the search one is not
+        named there (a third-party write-up says
+        `APP_STORE_SEARCH_RESULTS_ASSET`). `GET /v1/appAssetLibraryRefData`
+        lists the real types and the exact sizes: read it first. fastlane
+        2.242.0 has no support, so this would be a small script of its own
+        with the same key variables as the lanes
+      - The same release notes mark App Screenshots, App Screenshot Sets, App
+        Previews and App Preview Sets as deprecated in favour of the
+        library. The `listing` lane's `screenshots:true` goes through
+        those. They still work and no removal date is given; check fastlane's
+        releases for asset-library support before writing a replacement
 - [ ] A release runs the same gate three times (user, 2026-12-01: "look
       into that"; to do after the 1.81.1 release, not started).
       `npm run test:release` is 2,448 tests, about ten minutes, and `/release`
@@ -1583,6 +1603,7 @@ distance estimation → zoom-to-minibrot / AI discovery.
   below the rebased cell.
 
 ## Done
+- RELEASED 2026-12-01: 1.81.1 (tag `v1.81.1` on `c78d1d8`, build 753). It carries the entries below marked "unreleased": the interior skip, Save to Files, the sheets' close X, the Multibrot power slider and its place fix, the stuck-finger guard, the rating request waiting for the tour, and the info card's single style name. The release gate ran three times (2,444 or 2,445 of 2,448 passed each time, 3 skipped): one test failed in each of the first two runs and passed alone, so both count as flakes: the Places sheet's "chips jump to a group" measured 4 px against "less than 4" under load, and a Color sheet test hit a browser start-up error. iPad was covered only by the simulator check and the screenshots.
 - PHONE CHECK 2026-12-01 (user, iPhone 15, a Release build of `main`, 1.81.0 build 750, installed with `devicectl`): "Everything works." Asked to check: Save to Files (the picker opens, saves, a cancel closes cleanly), the close X on the Color and Places sheets, and the interior skip (sharpening on Multibrot³, the Burning Ship, Phoenix and the Airplane Minibrot, no specks at the edge of the black). This closes the "not checked on a phone" notes in the three entries below, except: no timing was taken on the phone (the speed-ups are still the Mac's), VoiceOver on the close X was not confirmed, and battery and heat over a long session were not measured.
 - DONE 2026-12-01 (merge `9b3f3e2`, unreleased, no version bump; pushed to the live site): the interior skip (user idea 2026-10-14, spiked and approved 2026-12-01). After the first two samples a mask marks every pixel whose 7x7 neighbourhood is exactly black, and the remaining sharpening passes return black there (`INTERIOR_MASK_RADIUS`, `INTERIOR_MASK_SAMPLES` in `src/render/renderer.js`, an `INTERIOR_MASK` variant of the escape-time program). On for Mandelbrot, Julia, Multibrot, Burning Ship, Tricorn, Celtic and Phoenix in Smooth, Bands, Edge glow, Stripes and Relief, both dual panes, deep views included; off for Halo, Paper cut, Orbs and Rays (they color the inside) and every other type. `#interior=0` turns it off. Measured on an Apple M3 (ANGLE Metal, a 786x1518 buffer), sharpening passes: Multibrot³ 3.0x, Airplane Minibrot 2.9x, Phoenix 2.3x, Celtic 2.0x, Ship 1.7x, rabbit 1.5x, Tricorn 1.3x, the deep Rabbit Hole 4.4x; the whole Mandelbrot set and views with no interior up to about 10% slower. Not pixel-identical by design: at most 26 of 1.2 M pixels on a float32 view (66 on the deep Twin Ships), so 10 default-identity references were re-recorded after a look (1 to 19 pixels each at 800x700). Fire and Grayscale measured the same as Inferno; no palette changed. Brent periodicity checking was measured and dropped (faster on the rabbit, 15 to 50% slower on the Ship, the Tricorn and Elephant Valley). Spec `tests/visual/interior-skip.spec.mjs`; the float64 comparison passes for Smooth. NOT measured: any phone GPU, battery and heat, whether a changed pixel shows on a real screen, a first-use compile hitch for the mask programs (not in the idle warm-up). If specks ever show: a wider window or a third sample (three samples was exact on more views for about 15% less gain).
 - DONE 2026-12-01: the Multibrot³ checks left stale by the power slider's row (1.81.0 + `d501840`). The 12 Multibrot³ screenshots re-recorded on all four setups and looked at (the open view, 8 places, 3 styles); the two default-identity references (`multibrot-open`, `multibrot-spiral-galaxy`) re-recorded; `scripts/oracle-compare.mjs` sizes its viewport again for a taller toolbar (`3837c68`), so the `multibrot` view is checked again (within the gates).
