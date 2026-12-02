@@ -55,7 +55,7 @@ const PHONE = { screenH: 2260, screenW: Math.round(2260 * 1206 / 2622), left: 24
 const SEARCH_ACCENT = "#ffd95e"; // Turbo's yellow, for the second line
 // Text sizes in output pixels; the title and the subtitle left edge sit in
 // the dark part of the fade, clear of the bright fractal on the right.
-const TEXT = { left: 400, titlePx: 190, subtitlePx: 52 };
+const TEXT = { left: 400, titlePx: 190, subtitlePx: 112 }; // the tagline was 52 px until 2026-12-01: too small to read at page size
 const TAGLINE = "Discover a hidden world"; // both images carry it
 
 // Page-context code is passed as strings: this file is linted as Node code.
@@ -199,7 +199,7 @@ async function compose(browser, canvasPng, toolbar) {
     .fade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(4,5,18,.94) 0%,rgba(4,5,18,.92) 34%,rgba(4,5,18,.6) 46%,rgba(4,5,18,0) 62%)}
     .text{position:absolute;left:${TEXT.left}px;top:50%;transform:translateY(-50%);font-family:-apple-system,"SF Pro Display","Helvetica Neue",sans-serif;color:#fff;white-space:nowrap}
     h1{margin:0;font-size:${TEXT.titlePx}px;font-weight:700;letter-spacing:-0.02em;line-height:1}
-    p{display:inline-block;margin:30px 0 0 6px;font-size:${TEXT.subtitlePx}px;font-weight:400;color:${SEARCH_ACCENT};letter-spacing:0.005em;line-height:1}
+    p{display:inline-block;margin:44px 0 0 8px;font-size:${TEXT.subtitlePx}px;font-weight:600;color:${SEARCH_ACCENT};letter-spacing:-0.01em;line-height:1}
   </style></head><body><img class="bg" src="data:image/png;base64,${canvasPng.toString("base64")}"><div class="fade"></div>
   <div class="text"><h1>Fractal Atlas</h1><p>${TAGLINE}</p></div></body></html>`;
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
