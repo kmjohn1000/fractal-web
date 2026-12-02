@@ -1063,6 +1063,16 @@ Buffalo/Lambda first (quick win; Celtic is done, 1.16.0); distance estimation be
       On hold (user, 2026-11-15: "hold on that for now").
 - [ ] Website only: try dropping `user-scalable=no` and `maximum-scale=1` so
       visitors can enlarge the page; check on an iPhone that gestures still work.
+- [ ] A release runs the same gate three times (user, 2026-12-01: "look
+      into that"; to do after the 1.81.1 release, not started).
+      `npm run test:release` is 2,448 tests, about ten minutes, and `/release`
+      runs it before the bump, again after the stamp, and the pre-push hook
+      runs it a third time on the `v*` tag, on the commit the second run
+      just passed. Idea: have the wrapper record the commit (and the tree's
+      state) of a run that passed, and let `.githooks/pre-push` skip the
+      suite when the tagged commit is that one and the tree is clean; say so
+      in the hook's output. Check first that nothing between the second run
+      and the tag can change what is tested.
 - [ ] An iPad setup in the visual suite (spiked 2026-12-01, not approved to
       build; branch `worktree-agent-aa54c9aefb2f19914`, commit `852e697`, not
       merged). Project `webkit-ipad13`: Playwright's iPad Pro 11 flags at
