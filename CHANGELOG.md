@@ -2,7 +2,7 @@
 
 Newest version at the top. See CLAUDE.md for when and how to bump.
 
-## Unreleased
+## 1.81.1 — 2026-12-01
 - Changed: views with a large black interior (Julia sets, the Burning Ship, the Tricorn, Multibrot³, Phoenix, the Celtic Mandelbrot and minibrots) finish sharpening faster, up to about three times faster in the sharpening passes. A few pixels along the edge of the black can differ very slightly from before. Adding `#interior=0` to a link turns it off.
 - Added: Save to Files in the app's Share menu. It opens the Files picker, so you choose the folder (iCloud Drive, On My iPhone or another app) for the picture.
 - Changed: the Color and Places sheets close with an X in the corner instead of a Done button.
