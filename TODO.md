@@ -263,6 +263,13 @@ Buffalo/Lambda first (quick win; Celtic is done, 1.16.0); distance estimation be
         (no frame drawn twice and cross-faded). Some tests never fire along
         an axis (x²y² is 0 there), so they need the usual |z|² escape as a
         backstop or those points run to maxIter.
+        Spiked 2026-11-29, on hold (spike code deleted 2026-12-03): the four
+        shapes at R = 2 to 50 leave the set and its bright fringe unchanged
+        and only reshape the faint far-exterior bands (scalloped for cross
+        and product, boxy for square and diamond), near black in Inferno; the
+        clearest case, diamond at R = 2, is a diamond outline around the
+        whole set that is gone once you zoom in. Worth another look only as
+        the blended tests above or with a bright banded palette.
   - [ ] **Re-iteration after escape ("depth").** When a point escapes, start
         the iteration again with the escape displacement (z − c) as the new
         c, up to N times, and sum the counts. A layered picture unlike any
