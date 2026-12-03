@@ -51,6 +51,13 @@
 //             Long-form (scripts/shorts/the-burning-ship.mjs): `fadeIn` (seconds, recipe field) fades the pure cut and
 //             its bed in; post may carry `chapters` (lines) and `linkNote`; PW_PORT (env) picks the static-server port.
 //   pageSetup optional JS string run in the page once after the palette (e.g. to override an app global)
+//   fast      optional, true: the quick path, for a recipe whose picture is the main canvas alone (no page overlay,
+//             no dual view). The sharpening passes are drawn back to back instead of one per screen refresh, the
+//             frame is read from the canvas instead of a screenshot, and the wait after it is dropped: identical
+//             pixels, 1.2-1.9x quicker (2026-12-02 spike). Not for recipes whose pageSetup draws an overlay (its
+//             requestAnimationFrame loop would spin and could lag the camera) or opens the dual view (one canvas read).
+//   passes    optional recipe field: the sharpening passes a deep view gets (scale under 1e-3), 2-16; a dive's
+//             default is 8, as the app shows on a phone (16 differs in ~0.3% of pixels, hard to see at 2x).
 //   dsf       optional device scale factor (default 1): the page is laid out W/dsf x H/dsf css px, so the app's UI
 //             keeps its phone proportions and the shots are still W x H
 //   plan      { header, row(i, s) }: the columns the `plan` command prints
@@ -126,7 +133,10 @@
 //   --print          (audio) print the ffmpeg arguments instead of running them
 //   --force          (post) replace an existing post.md
 //   --resume         skip frames whose file already exists
-//   --passes N       (dive) the app's deep-zoom sharpening passes, 2-16 (default 16)
+//   --passes N       the app's deep-zoom sharpening passes, 2-16 (default the recipe's passes, else 8 for a dive, 16 otherwise)
+//   --fast, --no-fast  (dive) turn the recipe's quick path (renderer.fast) on or off for this run
+//   --draft          (dive) a preview at two thirds of the size (1280x720 for 1920x1080), in <name>-draft/ and the
+//                    outDir plus "-draft", so it never mixes with the real frames; the cuts scale it up
 //   --relaunch N     (dive) a fresh browser every N frames (default the recipe's relaunchEvery, else 100; 0 = never).
 //                    Headless WebKit crashes after a few hundred dive frames; a crashed frame is also
 //                    retried in a fresh browser (3 tries in a row, then it stops)
@@ -179,13 +189,18 @@ const dry = flag("dry") || command === "meta";
 const printOnly = flag("print");
 const force = flag("force");
 const stride = Number(take("stride", 1));
-const passes = Number(take("passes", 16));
+// (deep views only: the app draws every shallower view with all 16 passes whatever this says)
+const passes = Number(take("passes", recipe.passes ?? (R.type === "dive" ? 8 : 16)));
 const relaunchEvery = Number(take("relaunch", recipe.relaunchEvery ?? 100));
+const fastFlag = flag("fast"), noFastFlag = flag("no-fast");
+const FAST = R.type === "dive" && (fastFlag || (!noFastFlag && !!R.fast));
+const draft = flag("draft");
 const seconds = Number(take("seconds", recipe.seconds ?? 0));
-const name = take("name", recipe.id);
-const outDir = take("out-dir", (recipe.outDir || "").replace(/^~/, homedir()));
+const name = take("name", recipe.id) + (draft ? "-draft" : "");
+const outDir = take("out-dir", (recipe.outDir || "").replace(/^~/, homedir())) + (draft ? "-draft" : "");
 const thumbAt = Number(take("thumb-at", recipe.thumbAt ?? 24));
-const [W, H] = take("size", (recipe.size || [1080, 1920]).join("x")).split("x").map(Number);
+const evenTwoThirds = (n) => Math.round((n * 2) / 3 / 2) * 2;
+const [W, H] = take("size", (draft ? (recipe.size || [1080, 1920]).map(evenTwoThirds) : (recipe.size || [1080, 1920])).join("x")).split("x").map(Number);
 const [OW, OH] = take("out-size", (recipe.size || [1080, 1920]).join("x")).split("x").map(Number);
 const until = Number(take("until", Infinity));
 const only = take("only", "")?.split(",").filter(Boolean).map(Number) ?? [];
@@ -367,8 +382,21 @@ async function openApp({ width, height, dsf = 1, passCount = 16, url = "index.ht
     try {
       localStorage.setItem("fractalAtlas.visited", "1");
       localStorage.setItem("fractalAtlas.welcomeDismissed", "1");
-      localStorage.setItem("fractalAtlas.deepPasses", String(p)); // video frames get every sharpening pass
+      localStorage.setItem("fractalAtlas.deepPasses", String(p)); // the sharpening passes a deep view gets (--passes)
     } catch { /* storage blocked */ }
+    // A fast recipe (renderer.fast): while window.__fast is set, a requestAnimationFrame callback runs on a zero-delay
+    // message instead of waiting for the next vsync, so the app's sharpening passes are drawn back to back (one per
+    // rAF in the app, render-layout.js refineStep). The same passes in the same order: the picture is identical
+    // (checked 2026-12-02, 0 differing pixels); only the waiting is gone.
+    const nativeRaf = window.requestAnimationFrame.bind(window);
+    const channel = new MessageChannel(), queue = [];
+    channel.port1.onmessage = () => { const cb = queue.shift(); if (cb) cb(performance.now()); };
+    window.requestAnimationFrame = (cb) => {
+      if (!window.__fast) return nativeRaf(cb);
+      queue.push(cb);
+      channel.port2.postMessage(0);
+      return 0;
+    };
     // A seeded stand-in for Math.random (mulberry32), for ifsRandom (as tests/visual/dot-replay.spec.mjs).
     window.__seeded = (seed) => {
       let a = seed >>> 0;
@@ -416,6 +444,10 @@ async function startPage(width, height, passCount) {
     // The palette joins the page's list (the app is not changed), then is picked as a user pick.
     if (R.palette) await app.page.evaluate(`(() => { COLORMAPS.push(${JSON.stringify(R.palette)}); pickColormap(COLORMAPS.length - 1); })()`);
     if (R.pageSetup) await app.page.evaluate(R.pageSetup);
+    if (FAST) { // (the opening view settles at the normal pace first, then the fast passes start)
+      await app.page.waitForFunction("window.__vt.settled()", null, { timeout: 60_000, polling: 20 });
+      await app.page.evaluate("window.__fast = true");
+    }
   } catch (e) {
     await app.close();
     throw e;
@@ -444,15 +476,30 @@ async function setFrame(page, v, label) {
     requestRender();
   })()`);
   for (let attempt = 0; ; attempt++) {
+    const timeout = attempt ? 120_000 : 60_000;
     try {
-      await page.waitForFunction("window.__vt.settled()", null, { timeout: attempt ? 120_000 : 60_000, polling: 20 });
+      // (fast: one in-page wait that checks after every message, in place of Playwright's 20 ms polling)
+      if (FAST) await page.evaluate((ms) => new Promise((resolve, reject) => {
+        const t0 = performance.now(), ch = new MessageChannel();
+        const check = () => {
+          if (window.__vt.settled()) resolve();
+          else if (performance.now() - t0 > ms) reject(new Error("not settled"));
+          else ch.port2.postMessage(0);
+        };
+        ch.port1.onmessage = check;
+        check();
+      }), timeout);
+      else await page.waitForFunction("window.__vt.settled()", null, { timeout, polling: 20 });
       break;
-    } catch {
+    } catch (e) {
+      if (page.isClosed() || /crash|closed/i.test(String(e.message))) throw e; // (a crash: the caller relaunches)
       if (attempt >= 2) { console.warn(`${label}: never settled, shooting it as it is`); break; }
       await page.evaluate("requestRender()");
     }
   }
-  await page.evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))");
+  // (fast recipes read the canvas itself, which already holds the last pass; the others give the page two frames to
+  // show it, and any page overlay to catch up with the camera)
+  if (!FAST) await page.evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))");
 }
 
 if (command === "stills") {
@@ -514,7 +561,13 @@ async function renderDiveFrames() {
   const csv = [];
   const t0 = Date.now();
   let done = 0;
-  const shot = (file) => app.page.screenshot({ path: file, type: "jpeg", quality: 95, animations: "disabled", caret: "hide" });
+  // A fast recipe reads the main canvas itself (it keeps its drawing buffer), about 25 ms quicker than a screenshot
+  // and the same pixels; a screenshot also takes in anything else on the page (overlays, the dual view's second pane).
+  const shot = async (file) => {
+    if (!FAST) return app.page.screenshot({ path: file, type: "jpeg", quality: 95, animations: "disabled", caret: "hide" });
+    const url = await app.page.evaluate(`[...document.querySelectorAll("#canvasArea canvas")].find((c) => c.offsetWidth > 0).toDataURL("image/jpeg", 0.95)`);
+    writeFileSync(file, Buffer.from(url.slice(url.indexOf(",") + 1), "base64"));
+  };
   // One finished frame into `file`; returns the maxIter and scale the page used.
   const renderFrame = async (i, file, s) => {
     const page = app.page;
