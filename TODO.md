@@ -1094,14 +1094,18 @@ Buffalo/Lambda first (quick win; Celtic is done, 1.16.0); distance estimation be
       in the hook's output. Check first that nothing between the second run
       and the tag can change what is tested.
 - [ ] An iPad setup in the visual suite (spiked 2026-12-01, not approved to
-      build; branch `worktree-agent-aa54c9aefb2f19914`, commit `852e697`, not
-      merged). Project `webkit-ipad13`: Playwright's iPad Pro 11 flags at
-      1032x1376 (the 13" store size at dpr 2). One full run: 1,196 of 1,203
-      passed, 2 skipped (the same two as the iPhone setups), 18 minutes, 276
-      baselines recorded in the spike's worktree only. Left to do:
-      - `flight-blend.spec.mjs` dual overlay cover check: tolerance 0.5 px
-        to 1 px (a half-pixel pane height on the tall screen; done on the
-        branch, rerun on the two WebKit phone and tablet setups only)
+      build; the spike's branch, worktree and baselines were deleted
+      2026-12-02, its whole change is below). Project `webkit-ipad13`:
+      Playwright's iPad Pro 11 flags at 1032x1376 (the 13" store size at
+      dpr 2), one line at the end of `projects` in `playwright.config.mjs`:
+      `{ name: "webkit-ipad13", testIgnore: /sw\.spec/, use: { ...devices["iPad Pro 11"], viewport: { width: 1032, height: 1376 }, screen: { width: 1032, height: 1376 } } },`
+      One full run: 1,196 of 1,203 passed, 2 skipped (the same two as the
+      iPhone setups), 18 minutes, 276 baselines recorded (since deleted:
+      record them again). Left to do:
+      - `flight-blend.spec.mjs` dual overlay cover check: in `overlay()`,
+        the `over:` test's `Math.abs(v) < 0.5` becomes `< 1` (a half-pixel
+        pane height on the tall screen; rerun on the two WebKit phone and
+        tablet setups only)
       - `penrose.spec.mjs` zoom test: 92,076 triangles against a budget of
         80,000 at zoom 1000. A test limit tuned for smaller canvases, or a
         real cost on a 13" iPad: not measured
