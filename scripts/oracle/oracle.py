@@ -14,6 +14,14 @@ colormaps.js, and the lookup copies lutColor and the LUT texture rules
 (256 texels, LINEAR, CLAMP_TO_EDGE, t == 1 is the end color), so Smooth at
 bands 1 and shift 0 is what the app draws.
 
+The picture is sampled where the app samples it: the app's 16 sub-pixel offsets (SAMPLE_OFFSETS in deepzoom.js, Halton
+2 and 3, sample 0 at the pixel center) on the same pixel grid (gl_FragCoord + jitter, y up), each sample colored on its
+own and the 16 colors averaged. A deep Mandelbrot-type view (half-height under DEEP_SS) is iterated as an offset from
+its center in float64 perturbation with rebasing, against a reference orbit of the center double (the app draws around
+that double, which oracle-compare.mjs sets from the same literal, not around its decimal text), so a sample's position is
+not rounded to the double spacing at the center (0.01-0.03 px at 1e-12) as straight float64 from world coordinates
+would round it. This is the exact arithmetic, not an imitation of the app's float32.
+
 The style constants below (DE_RANGE, STRIPE_*, TRAP_*, HALO_*, PAPER_*) are mirrored in
 shaders.js (the COLOR_*, HALO_* and PAPER_* constants); change both together.
 
@@ -24,7 +32,7 @@ Needs python3 with numpy and Pillow (`python3 -c "import numpy, PIL"`).
 
   oracle.py views                          the views as JSON (for oracle-compare.mjs)
   oracle.py render VIEW STYLE CMAP OUT.png [--density D] [--shift S] [--size PX]
-            [--ss N] [--trap=X,Y]
+            [--flip] [--trap=X,Y]
   STYLE is one of smooth, bands, glow, stripes, stripes_atan, point, cross, relief, halo, paper
       writes OUT.png and OUT.mask.png (white = escaped); fields are cached in
       test-results/oracle/ (git-ignored)
@@ -125,19 +133,66 @@ def jacobian(ftype, x, y):
     raise ValueError(ftype)
 
 
-def render_fields_sine(name, tile=360, ss=2):
+def halton(index, base):
+    f, r, i = 1.0, 0.0, index
+    while i > 0:
+        f /= base
+        r += f * (i % base)
+        i //= base
+    return r
+
+
+# deepzoom.js SAMPLE_OFFSETS: the app's sub-pixel offsets, in pixels (sample 0 at the pixel center, then Halton 2 and 3
+# shifted into [-0.5, 0.5)); the app draws all 16 and averages them
+SAMPLE_COUNT = 16
+SAMPLE_OFFSETS = [(0.0, 0.0) if i == 0 else (halton(i, 2) - 0.5, halton(i, 3) - 0.5) for i in range(SAMPLE_COUNT)]
+DEEP_SS = 1e-7   # a Mandelbrot-type view under this half-height is iterated as an offset from its center (render_deep_ref)
+
+
+def sample_offsets_from_center(v, tile, flip=False):
+    """Every sample's offset from the view center, in the complex plane, as the app forms it: the shader's
+    uv = (gl_FragCoord + jitter - 0.5 * resolution) / resolution.y (fragment centers at +0.5, y up), offset = uv * scale * 2.
+    Returns (dx, dy) float64 arrays shaped (SAMPLE_COUNT, tile, tile), image rows top to bottom. flip: the image is the
+    app's flipped Burning Ship view turned back, so the jitter's y runs the other way."""
+    x = np.arange(tile) + 0.5
+    ybottom = (tile - 1 - np.arange(tile)) + 0.5
+    k = 2.0 * v["s"] / tile
+    dx = np.empty((SAMPLE_COUNT, tile, tile))
+    dy = np.empty((SAMPLE_COUNT, tile, tile))
+    for i, (jx, jy) in enumerate(SAMPLE_OFFSETS):
+        dx[i] = np.broadcast_to(((x + jx - 0.5 * tile) * k)[None, :], (tile, tile))
+        dy[i] = np.broadcast_to(((ybottom + (-jy if flip else jy) - 0.5 * tile) * k)[:, None], (tile, tile))
+    return dx.ravel(), dy.ravel()
+
+
+def reference_orbit(c, n_max, prec=256):
+    """Z_0 .. Z_L of z <- z^2 + c for the double c (exactly, in prec-bit fixed point), as float64 arrays; stops after
+    |Z| passes 1e4 or n_max steps."""
+    from fractions import Fraction
+    one = 1 << prec
+    cx, cy = int(Fraction(c[0]) * one), int(Fraction(c[1]) * one)
+    X = Y = 0
+    zx, zy = [0.0], [0.0]
+    lim = int(1e8 * one)
+    for _ in range(n_max):
+        X, Y = (X * X >> prec) - (Y * Y >> prec) + cx, 2 * (X * Y >> prec) + cy
+        zx.append(X / one)
+        zy.append(Y / one)
+        if X * X + Y * Y >> prec > lim:
+            break
+    return np.array(zx), np.array(zy)
+
+
+def render_fields_sine(name, tile=360, ss=SAMPLE_COUNT, flip=False):
     """render_fields for the sine family (shaders.js renderSineFamily): z <- L sin z in float64 (numpy's own sin and
     cosh, so no range reduction), escape |z| > 50. Keeps the fields the styles read; the derivative fields stay zero
     because the app does not draw the styles that read them for this family. "lnprev" and "lnnow" are ln|z| before and
     after the escaping step (the smooth count's inputs, see smooth_n)."""
     v = VIEWS[name]
-    H = W = tile * ss
     julia = v.get("julia")
-    xs = ((np.arange(W) + 0.5) / W * 2 - 1)
-    ys = (np.arange(H) + 0.5) / H * 2 - 1
-    px = np.broadcast_to(v["c"][0] + xs[None, :] * v["s"], (H, W)).ravel().copy()
-    py = np.broadcast_to(v["c"][1] - ys[:, None] * v["s"], (H, W)).ravel().copy()
-    N = W * H
+    dx, dy = sample_offsets_from_center(v, tile, flip)
+    px, py = v["c"][0] + dx, v["c"][1] + dy
+    N = px.size
     if julia:   # L fixed, z starts at the pixel
         cx = np.full(N, julia[0]); cy = np.full(N, julia[1])
         zx, zy = px.copy(), py.copy()
@@ -192,24 +247,28 @@ def render_fields_sine(name, tile=360, ss=2):
             out["pt"][idx] = pt; out["cross"][idx] = cr
     print(f"{name}: iterated in {time.time() - t0:.1f}s, escaped {out['escaped'].mean() * 100:.1f}%",
           file=sys.stderr, flush=True)
-    meta = dict(tile=tile, ss=ss, ps_out=2 * v["s"] / tile, maxit=v["it"], trap=list(v["trap"]), power=2,
+    meta = dict(tile=tile, ss=SAMPLE_COUNT, ps_out=2 * v["s"] / tile, maxit=v["it"], trap=list(v["trap"]), power=2,
                 julia=bool(julia), sine=True, max_log10_D=0.0, frac_D_over_float32=0.0)
-    return {k: a.reshape(H, W) for k, a in out.items()}, meta
+    return {k: a.reshape(SAMPLE_COUNT, tile, tile) for k, a in out.items()}, meta
 
 
-def render_fields(name, tile=360, ss=2):
-    """Iterate a square view of tile x tile output pixels (ss x ss samples
-    each) once; returns the per-pixel fields and the metadata."""
+def render_fields(name, tile=360, ss=SAMPLE_COUNT, flip=False):
+    """Iterate a square view of tile x tile output pixels, at each of the app's 16 sub-pixel sample offsets, once;
+    returns the per-sample fields (shaped (16, tile, tile)) and the metadata."""
     v = VIEWS[name]
     if v["ftype"] == "sine":
-        return render_fields_sine(name, tile, ss)
-    H = W = tile * ss
+        return render_fields_sine(name, tile, ss, flip)
     julia = v.get("julia")
-    xs = ((np.arange(W) + 0.5) / W * 2 - 1)
-    ys = (np.arange(H) + 0.5) / H * 2 - 1
-    px = np.broadcast_to(v["c"][0] + xs[None, :] * v["s"], (H, W)).ravel().copy()
-    py = np.broadcast_to(v["c"][1] - ys[:, None] * v["s"], (H, W)).ravel().copy()  # +y up, like the app
-    N = W * H
+    dx, dy = sample_offsets_from_center(v, tile, flip)
+    deep = v["ftype"] == "mandel" and not julia and v["s"] < DEEP_SS
+    px, py = v["c"][0] + dx, v["c"][1] + dy   # +y up, like the app
+    N = px.size
+    if deep:   # offset from the center double: px, py above are only as good as a double near the center
+        px, py = dx, dy
+        Zx, Zy = reference_orbit(v["c"], v["it"] + 1)
+        ref_len = len(Zx) - 1
+        ridx = np.zeros(N, dtype=np.int64)
+        dzx = np.zeros(N); dzy = np.zeros(N)
     if julia:
         cx = np.full(N, julia[0]); cy = np.full(N, julia[1])
         zx, zy = px.copy(), py.copy()
@@ -250,7 +309,14 @@ def render_fields(name, tile=360, ss=2):
                 frac = (np.log(hprev) - np.log(HALO_EPS)) / np.maximum(np.log(hprev) - np.log(dnh), 1e-6)
                 hcross = np.where(hit, (it - 1) + frac, hcross)
                 hprev = dnh
-            zx = fx + cx; zy = fy + cy
+            if deep:   # dz <- 2 Z dz + dz^2 + dc against the reference orbit of the center; z = Z + dz
+                Zr, Zi = Zx[ridx], Zy[ridx]
+                dzx, dzy = (2 * (Zr * dzx - Zi * dzy) + dzx * dzx - dzy * dzy + cx,
+                            2 * (Zr * dzy + Zi * dzx) + 2 * dzx * dzy + cy)
+                ridx = ridx + 1
+                zx = Zx[ridx] + dzx; zy = Zy[ridx] + dzy
+            else:
+                zx = fx + cx; zy = fy + cy
             if v["ftype"] == "spider":   # c <- z + c/2 with the new z
                 cx = zx + 0.5 * cx; cy = zy + 0.5 * cy
             a = 0.5 + 0.5 * np.sin(STRIPE_K * np.arctan2(zy, zx))
@@ -285,8 +351,14 @@ def render_fields(name, tile=360, ss=2):
                 da, db, dc_, dd = da[k], db[k], dc_[k], dd[k]
                 pt, cr, E, Eprev, Ea, Eaprev = pt[k], cr[k], E[k], Eprev[k], Ea[k], Eaprev[k]
                 hcross, hprev = hcross[k], hprev[k]
+                if deep:
+                    dzx, dzy, ridx = dzx[k], dzy[k], ridx[k]
                 if idx.size == 0:
                     break
+            if deep:   # rebase (Zhuoran): z became smaller than dz, or the reference orbit ran out
+                rb = (zx * zx + zy * zy < dzx * dzx + dzy * dzy) | (ridx >= ref_len)
+                dzx = np.where(rb, zx, dzx); dzy = np.where(rb, zy, dzy)
+                ridx = np.where(rb, 0, ridx)
         if idx.size:  # never escaped: interior; the trap minima still color it
             out["pt"][idx] = pt; out["cross"][idx] = cr
             # the halo style lights the interior from D after the last iteration
@@ -294,21 +366,21 @@ def render_fields(name, tile=360, ss=2):
             out["hcross"][idx] = hcross
     print(f"{name}: iterated in {time.time() - t0:.1f}s, escaped {out['escaped'].mean() * 100:.1f}%",
           file=sys.stderr, flush=True)
-    meta = dict(tile=tile, ss=ss, ps_out=2 * v["s"] / tile, maxit=maxit, trap=list(v["trap"]),
+    meta = dict(tile=tile, ss=SAMPLE_COUNT, ps_out=2 * v["s"] / tile, maxit=maxit, trap=list(v["trap"]),
                 power=3 if v["ftype"] == "mandel3" else 2, julia=bool(julia))
     lg = out["logD"][out["escaped"] > 0]
     meta["max_log10_D"] = float(lg.max()) if lg.size else 0.0
     meta["frac_D_over_float32"] = float((lg > 38.5).mean()) if lg.size else 0.0
-    return {k: a.reshape(H, W) for k, a in out.items()}, meta
+    return {k: a.reshape(SAMPLE_COUNT, tile, tile) for k, a in out.items()}, meta
 
 
-def cached_fields(name, tile, ss):
+def cached_fields(name, tile, flip=False):
     CACHE.mkdir(parents=True, exist_ok=True)
-    f = CACHE / f"{name}-{tile}-{ss}-v4.npz"  # bump when render_fields changes
+    f = CACHE / f"{name}-{tile}-s{SAMPLE_COUNT}{'-flip' if flip else ''}-v5.npz"  # bump when render_fields changes
     if f.exists():
         z = np.load(f)
         return {k: z[k] for k in z.files if k != "meta"}, json.loads(str(z["meta"]))
-    F, meta = render_fields(name, tile, ss)
+    F, meta = render_fields(name, tile, SAMPLE_COUNT, flip)
     np.savez_compressed(f, **F, meta=np.array(json.dumps(meta)))
     return F, meta
 
@@ -492,7 +564,7 @@ def paper_image(F, P, lut, density, shift):
 
 
 def colorize(F, meta, style, lut, density=1.0, shift=0.0):
-    """uint8 image and the escaped mask, averaged down from the ss x ss samples."""
+    """uint8 image and the escaped mask: each of the app's samples colored on its own, then averaged (the app's blend)."""
     if style in ("halo", "paper"):
         img = (halo_image if style == "halo" else paper_image)(F, meta, lut, density, shift)
     else:
@@ -502,10 +574,8 @@ def colorize(F, meta, style, lut, density=1.0, shift=0.0):
         if style == "relief":
             img = img * np.nan_to_num(relief_shade(F), nan=0.6)[..., None]
         img[~colored] = 0
-    ss = meta["ss"]
-    n = img.shape[0] // ss
-    img = img.reshape(n, ss, n, ss, 3).mean(axis=(1, 3))
-    mask = (F["escaped"].reshape(n, ss, n, ss).mean(axis=(1, 3)) > 0.5)
+    img = img.mean(axis=0)
+    mask = (F["escaped"].mean(axis=0) > 0.5)
     return (np.clip(img, 0, 1) * 255 + 0.5).astype(np.uint8), mask
 
 
@@ -518,7 +588,6 @@ def main():
     r.add_argument("--density", type=float, default=1.0)
     r.add_argument("--shift", type=float, default=0.0)
     r.add_argument("--size", type=int, default=360)
-    r.add_argument("--ss", type=int, default=2)
     r.add_argument("--trap", help="trap center as X,Y (written --trap=-0.5,0 when X is negative)")
     r.add_argument("--flip", action="store_true",
                    help="the app's flipped view (the Burning Ship's upright picture, state.flipY): its relief light is "
@@ -530,11 +599,11 @@ def main():
     if a.cmd == "views":
         print(json.dumps(VIEWS))
         return
-    F, meta = cached_fields(a.view, a.size, a.ss)
+    F, meta = cached_fields(a.view, a.size, a.flip)
     if a.trap:
         # the trap minima are baked into the cached fields: re-iterate for another center
         VIEWS[a.view]["trap"] = tuple(float(v) for v in a.trap.split(","))
-        F, meta = render_fields(a.view, a.size, a.ss)
+        F, meta = render_fields(a.view, a.size, SAMPLE_COUNT, a.flip)
     maps = load_colormaps()
     img, mask = colorize(F, meta, a.style, build_lut(maps[a.cmap]), a.density, a.shift)
     Image.fromarray(img).save(a.out)
