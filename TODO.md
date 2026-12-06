@@ -76,6 +76,17 @@ privacy-label change.
 
 ## Now
 
+- [ ] Visual tests: picture and toolbar apart (user idea 2026-12-06; not
+      approved to build). Most screenshot specs capture the whole page, so a
+      toolbar change (the 2.0 bar: the Detail row, Info, Box zoom) makes every
+      fractal baseline stale at once (26 re-recorded on 2026-12-06 with
+      identical pictures). Instead: screenshot the picture alone, with the
+      toolbar and corner buttons hidden (a test-only class, or a clip to the
+      canvas, so the picture keeps its full-screen size), and test the toolbar
+      in its own few specs (each layout and state once). Covers
+      `toHaveScreenshot` specs and `scripts/default-identity.mjs` (its
+      `#cornerBtns` idea). Check first that hiding the bar doesn't change the
+      canvas size or the view, or every baseline changes once more.
 - [ ] Revisit the Grayscale palette (user, 2026-11-10: "I may want to
       revisit grayscale"). It has a mid-grey stop, `[0.50, 150, 150, 150]`
       in `colormaps.js` (it was a straight black-to-white ramp up to
