@@ -1405,6 +1405,18 @@ distance estimation → zoom-to-minibrot / AI discovery.
       shimmer while panning, a 2-minute session, older phones. Next step if
       pursued: a second spike that feeds the app's deep-zoom path into the
       height pass.
+- [ ] A different terrain look to spike (user brief 2026-12-06; spike only,
+      not approved to build): the escape-time field as a height map drawn as
+      a few hundred glowing horizontal line strips (ridgelines) over black,
+      not a shaded surface. Height from the smoothed escape time in the vertex
+      shader (static UV grid, ~200 rows x 512 vertices, configurable),
+      log/sqrt compression and a height-scale uniform, interior as a plateau
+      or a crater; hue from an existing colormap, additive blending, no depth
+      test; perspective camera with tilt and a slow auto-orbit, an optional
+      bowl/cylinder curve (off by default). One-finger drag orbits, pinch
+      zooms the fractal; one "Terrain" switch in the existing view mechanism,
+      and back to 2D restores the 2D state exactly. Measure look and phone
+      cost.
 
 ### Discovery
 - [ ] AI-curated "find something beautiful" auto-discovery
