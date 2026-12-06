@@ -11,7 +11,7 @@ Math follows shaders.js: escape radius 256 (ESCAPE_RADIUS_SQ = 65536), smooth
 count n = iter + 1 - log2(log2|z|), the Mandelbrot / Burning Ship / Tricorn /
 Celtic maps, Julia = z0 is the pixel. Palettes are parsed from the app's own
 colormaps.js, and the lookup copies lutColor and the LUT texture rules
-(256 texels, NEAREST, CLAMP_TO_EDGE, t == 1 is the end color), so Smooth at
+(256 texels, LINEAR, CLAMP_TO_EDGE, t == 1 is the end color), so Smooth at
 bands 1 and shift 0 is what the app draws.
 
 The style constants below (DE_RANGE, STRIPE_*, TRAP_*, HALO_*, PAPER_*) are mirrored in
@@ -340,10 +340,15 @@ def build_lut(stops, size=256):
 
 
 def lut_color(lut, t):
-    """shaders.js lutColor over the app's 256x1 LUT texture (NEAREST, CLAMP_TO_EDGE)."""
+    """shaders.js lutColor over the app's 256x1 LUT texture (LINEAR, CLAMP_TO_EDGE, texel i centered at (i + 0.5) / 256)."""
     t = np.asarray(t, dtype=np.float64)
     u = np.where(np.abs(t - 1.0) < 1e-5, 255.5 / 256.0, t - np.floor(t))
-    return lut[np.clip(np.floor(u * 256).astype(int), 0, 255)] / 255.0
+    pos = u * 256.0 - 0.5                      # texel coordinate; the texels' centers are at integers
+    i0 = np.floor(pos)
+    f = (pos - i0)[..., None]
+    a = lut[np.clip(i0.astype(int), 0, 255)]   # CLAMP_TO_EDGE clamps the texel index
+    b = lut[np.clip(i0.astype(int) + 1, 0, 255)]
+    return (a + (b - a) * f) / 255.0
 
 
 def smooth_n(F, P):
