@@ -71,8 +71,11 @@ export const TELEPORT_DESTINATIONS = [
   // Point is the limit of the period-doubling cascade, c = -1.40115518909...
   // Ink Dendrite, Frost Branch and Nautilus are our own names for dendrite
   // and spiral structure; Starfish is the name given to this spot in the
-  // Mandelbrot gallery.
-  { fractal: "Mandelbrot", label: "Airplane Minibrot", re: "-1.7548776662466927", im: "0", scale: 0.03 },
+  // Mandelbrot gallery. Airplane Minibrot is centered on the whole shape (the
+  // nucleus is -1.7548776662466927, but the antenna tip makes the shape reach
+  // much farther left) and sized so the tip, the bulbs and the cardioid fit a
+  // portrait phone's width with a small margin.
+  { fractal: "Mandelbrot", label: "Airplane Minibrot", re: "-1.7667", im: "0", scale: 0.05 },
   { fractal: "Mandelbrot", label: "Feigenbaum Point", re: "-1.4011551890920506", im: "0", scale: 0.004 },
   { fractal: "Mandelbrot", label: "Starfish", re: "-0.374004139", im: "0.659792175", scale: 5e-4 },
   { fractal: "Mandelbrot", label: "Ink Dendrite", re: "-0.1592426090125558", im: "1.0233579199573486", scale: 1.5e-4 },
