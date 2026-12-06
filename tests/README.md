@@ -283,7 +283,7 @@ iteration at boundary points (1500x1500 canvas): 0-3% off by more than 20 gray l
 2.4, and 4-15% at |L| 4.6 to 5, growing to 21% by 2e-5. `zoom-floor.spec.mjs` and `styles.spec.mjs` list the L-plane too; the
 opening view and the five places are baselines in `app.spec.mjs`. The float64 oracle has views for it and for Sine Julia
 (`lplane`, `lplane-fans`, `lplane-rim`, `sinejulia`; `node scripts/oracle-compare.mjs --views lplane,lplane-fans,lplane-rim,sinejulia
---styles smooth,bands,stripes,point,cross`): all within the gates, blurred difference 0.2-1.5 (Smooth 0.49 / 1.48 / 1.11 / 1.33).
+--styles smooth,bands,stripes,point,cross`): all within the gates, blurred difference 0.07-1.1 (Smooth 0.08 / 0.59 / 0.45 / 0.23).
 `default-identity.mjs` does not list the sine family or the Magnets (it guards the fractals that existed before the styles work).
 
 `dot-colors.spec.mjs` covers the coloring of the chaos-game modes (fern, Sierpinski
@@ -470,18 +470,24 @@ or need Python with numpy and Pillow:
   old orientation): renders a view
   in the app and in a float64 reference (`scripts/oracle/oracle.py`, which
   reads the app's own palettes; it needs numpy and Pillow from the project's `.venv`,
-  see `requirements.txt`, and the script uses it by itself) and compares them. Gates, set from what
-  Smooth measures against the oracle (blurred difference 0.16-1.60 of 255
-  over the twelve gate views, because float32 and float64 orbits drift
-  apart in filament zones and the app takes 16 samples to the oracle's 4):
-  every case needs the interior masks to agree on at least 98% of pixels and
-  the difference after averaging 8x8 blocks to be at most 3 of 255; the
+  see `requirements.txt`, and the script uses it by itself) and compares them. The oracle
+  samples the picture where the app does: the app's own 16 sub-pixel offsets on the same
+  pixel grid, a LINEAR palette lookup like the LUT texture, and for the deep Mandelbrot
+  views float64 perturbation around the center double the app draws around (straight float64
+  from world coordinates rounded each sample's position by 0.01-0.03 px at 1e-12). What is
+  left is float32 against float64 orbits in filament zones. Gates, set from what the seven
+  styles measure against the oracle (Inferno; blurred difference 0.02-1.46 of 255 over the
+  eighteen gate views, at most 1.46 and for Smooth 0.03-0.64; before these changes 0.08-1.93):
+  every case needs the interior masks to agree on at least 99.5% of pixels (measured at
+  least 99.8%) and the difference after averaging 8x8 blocks to be at most 2 of 255; the
   "calm" views (low iteration counts) also need a mean difference of at most
-  5 and at most 4% of pixels off by more than 40. Measured, all within the
-  gates: Smooth 0.16-1.60, Bands 0.29-1.62, Glow 0.14-1.17, Stripes 0.37-1.94,
-  Relief 0.16-1.29, Point 0.07-0.41 and Cross 0.08-1.28 (blurred difference;
-  those two with the old fixed ranges). The deep views run the perturbation path against
-  straight float64. Point and Cross take a per-view range: the 2nd-98th
+  2 (measured at most 0.83) and at most 1% of pixels off by more than 40 (at most 0.5%).
+  Measured, all within the gates (blurred difference): Smooth 0.03-0.64, Bands 0.07-0.63,
+  Glow 0.03-0.58, Stripes 0.10-0.72, Relief 0.02-0.48, Point 0.02-1.46 and Cross 0.06-1.12
+  (Glow and Relief are not offered for Spider and the sine family and are not judged there).
+  Smooth's mean difference over those views is 0.06-4.00 (valley, the worst), seahorse 2.19
+  and minibrot 0.84, from 0.64-10.55, 7.75 and 3.66. The deep views run the perturbation path against
+  float64 perturbation. Point and Cross take a per-view range: the 2nd-98th
   percentile of the escaped pixels' trap distance, from a small probe of the
   view (`trapRange` in `renderer.js`), blended with the old fixed range (`trapRangeFor`:
   the fixed range while the probe's is as wide as it, the probe's once it is half

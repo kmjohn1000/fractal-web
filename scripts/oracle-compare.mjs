@@ -7,20 +7,22 @@
 //   node scripts/oracle-compare.mjs --out dir                    also keep app/oracle/diff PNGs there
 //
 // Each case renders a 360x360 CSS px canvas at device scale 1 in Chromium on
-// the GPU (fully refined, 16 samples) and the oracle at 360x360 with 2x2
-// samples, then reports:
+// the GPU (fully refined, 16 samples) and the oracle at 360x360 with the app's
+// own 16 sample offsets (same pixel grid, same center double), then reports:
 //   mean    mean absolute difference over all pixels, of 255 (RGB)
 //   >40     share of pixels with any channel off by more than 40
 //   black   agreement of the "exactly black" masks (interior pixels)
 //   esc     mean absolute difference over the oracle's escaped pixels
 //   blur    mean absolute difference after averaging 8x8 blocks
 // Gates (set from Smooth's noise floor, see tests/README.md): every case
-// needs black >= 98% and blur <= 3; the "calm" views (low iteration
-// counts, no chaotic filament zones) also need mean <= 5 and >40 <= 4%.
+// needs black >= 99.5% and blur <= 2; the "calm" views (low iteration
+// counts, no chaotic filament zones) also need mean <= 2 and >40 <= 1%.
 // Smooth against the oracle sets the noise floor: float32 and float64
-// orbits drift apart in filament zones and the app averages 16 samples
-// where the oracle takes 2x2, so pixel-level differences there are noise.
-// Deep views run the app's perturbation path against straight float64.
+// orbits drift apart in filament zones (a different escape count on a few
+// per cent of the samples there, which the average of 16 turns into noise),
+// so pixel-level differences there are noise.
+// Deep views run the app's perturbation path against float64 perturbation
+// around the same center double (the oracle's exact side).
 import { chromium } from "@playwright/test";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -145,11 +147,11 @@ function oracleRender(view, style) {
 
 // Mean absolute difference of the two images after averaging each BLOCK x
 // BLOCK square: float32 and float64 orbits drift apart in the chaotic
-// filament zones (and the app takes 16 samples to the oracle's 4), so
+// filament zones, so
 // pixel-level differences there are noise, while the color of a region is
 // what a style has to get right.
 const BLOCK = 8;
-const BLUR_GATE = 3; // of 255; Smooth measures 0.16-1.60 over the gate views (see tests/README.md)
+const BLUR_GATE = 2; // of 255; the seven gate styles measure 0.02-1.46 over the gate views (see tests/README.md)
 // Views whose orbits stay low (no chaotic filament zones at this size), so
 // a per-pixel comparison means something there; the rest are judged on the
 // blocked average and the black masks only.
@@ -208,7 +210,7 @@ try {
       if (app.png.width !== TILE || app.png.height !== TILE) throw new Error(`canvas is ${app.png.width}x${app.png.height}`);
       const m = metrics(app.png, ora.img, ora.mask);
       const calm = CALM_VIEWS.has(view);
-      const pass = m.black >= 0.98 && m.blur <= BLUR_GATE && (!calm || (m.mean <= 5 && m.over <= 0.04));
+      const pass = m.black >= 0.995 && m.blur <= BLUR_GATE && (!calm || (m.mean <= 2 && m.over <= 0.01));
       if (!pass) failed++;
       console.log(`${view.padEnd(12)} ${style.padEnd(12)} ${(app.path || "float32").padEnd(13)} ${m.mean.toFixed(2).padStart(6)} ${(m.over * 100).toFixed(1).padStart(6)} ${(m.black * 100).toFixed(1).padStart(7)} ${m.esc.toFixed(2).padStart(6)} ${m.blur.toFixed(2).padStart(6)}   ${pass ? "ok" : "FAIL"} (${deep ? "deep" : calm ? "calm" : "chaotic"})`);
       if (outDir) {
