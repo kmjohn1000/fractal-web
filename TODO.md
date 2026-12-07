@@ -6,10 +6,10 @@ git-ignored file.
 
 ## Priorities (re-ranked 2026-11-10 in the backlog grooming; not approved)
 
-Ranked by what reaches App Store users first, then cost and risk. The
+Ranked by what reaches users first, then cost and risk. The
 2026-10-23 "no new fractal types" pause is still the rule for new modes
 (it was not kept 1.66 to 1.70, when Spider, Magnet and the sine family
-shipped): each one changes the listing count, so fixes and polish come first.
+shipped), so fixes and polish come first (the reason: see STRATEGY.md).
 
 Open, in rank order (the numbers are the 2026-11-10 ranks):
 
@@ -68,7 +68,7 @@ announcements, alert banner and VoiceOver zoom (1.80.5).
 Later, once the pause ends: Buffalo and Lambda (small each), Nova powers,
 Newton polynomials, higher Multibrot (powers 2 to 6 shipped as the Multibrot
 power slider, `be429f8`; Multicorn and powers above 6 are open), the L-curves
-(Terdragon, Peano, Moore), then Lyapunov (larger; one listing count each). Big
+(Terdragon, Peano, Moore), then Lyapunov (larger). Big
 bets, not scheduled: WebGPU renderer, native tvOS, 3D fractals
 (first resolve the conflict with Deferred), deeper than 1e-30, tilted 3D
 terrain, auto-dive. (Sine L-plane step 3, the perturbation deep path, is done:
@@ -566,8 +566,7 @@ Buffalo/Lambda first (quick win; Celtic is done, 1.16.0); distance estimation be
       perturbation can handle (abs-folds need `diffabs`) before promising deep
       zoom, and note that a new fold type would silently inherit Celtic's
       derivative in the Edge glow and Relief Looks unless it gets its own
-      branch in `glowStep`. Any addition changes the fractal count in the
-      store listing. Candidate formulas (mostly unconfirmed: check each
+      branch in `glowStep`. Candidate formulas (mostly unconfirmed: check each
       against a published source, never against XaoS's or anyone's code,
       before building) and a comparison render are in the local
       `docs/mandelbrot-variants/` (2026-10-20):
@@ -616,8 +615,7 @@ Buffalo/Lambda first (quick win; Celtic is done, 1.16.0); distance estimation be
       Open design questions: four more picker entries, or one Nova entry with
       a power chooser (the interface is meant to stay small); and a complex
       Relax value R, which the same rule allows but which adds controls the
-      user was unsure about. Each new entry changes the fractal count in the
-      store listing.
+      user was unsure about.
       Conventions (a web search, 2026-11-02; third-party pages, check Ultra
       Fractal's and Wikipedia's own pages before quoting): the formula is Paul
       Derbyshire's Nova, named by Damien M. Jones; Ultra Fractal's "Nova
@@ -740,8 +738,8 @@ Buffalo/Lambda first (quick win; Celtic is done, 1.16.0); distance estimation be
         - A rolling die icon during the flight
         - "Looks like…" subtitles
         - Haptic ticks per 10× of zoom
-        - A secret place after 7 quick taps. Must be mentioned in the
-          listing (guideline 2.3.1).
+        - A secret place after 7 quick taps (an App Review rule applies:
+          see STRATEGY.md).
         - A rare wrong-way "oops" dive
         - A per-place suggested colormap (never override silently)
         - A "Where am I?" guessing game
@@ -894,26 +892,6 @@ Buffalo/Lambda first (quick win; Celtic is done, 1.16.0); distance estimation be
       On hold (user, 2026-11-15: "hold on that for now").
 - [ ] Website only: try dropping `user-scalable=no` and `maximum-scale=1` so
       visitors can enlarge the page; check on an iPhone that gestures still work.
-- [ ] Store uploads through Apple's App Asset Library (found 2026-12-01,
-      user: "check it out"; not approved to build). App Store Connect API
-      4.5.1 added an asset library: an image is reserved
-      (`POST /v1/appAssetLibraryImages`), its bytes sent to the returned
-      upload operations, then committed (`PATCH ... {"uploaded": true}`), and
-      a placement (`POST /v1/appAssetLibraryPlacements`) puts it on a slot
-      for one localization. Two reasons to care:
-      - The product-page header and the search-results image could be
-        uploaded by a script instead of by hand. Apple's overview names the
-        placement type `PRODUCT_PAGE_HEADER_ASSET`; the search one is not
-        named there (a third-party write-up says
-        `APP_STORE_SEARCH_RESULTS_ASSET`). `GET /v1/appAssetLibraryRefData`
-        lists the real types and the exact sizes: read it first. fastlane
-        2.242.0 has no support, so this would be a small script of its own
-        with the same key variables as the lanes
-      - The same release notes mark App Screenshots, App Screenshot Sets, App
-        Previews and App Preview Sets as deprecated in favour of the
-        library. The `listing` lane's `screenshots:true` goes through
-        those. They still work and no removal date is given; check fastlane's
-        releases for asset-library support before writing a replacement
 - [ ] A release runs the same gate three times (user, 2026-12-01: "look
       into that"; to do after the 1.81.1 release, not started).
       `npm run test:release` is 2,448 tests, about ten minutes, and `/release`
@@ -1509,7 +1487,6 @@ distance estimation → zoom-to-minibrot / AI discovery.
 - DONE 2026-11-25 (`be429f8`, unreleased, no version bump; pushed to the live site): Multibrot power slider, 2 to 6 (user idea and range 2026-11-25). A "power" slider on Multibrot³ shares the detail slider's row (half each, so the toolbar and the picture keep their size; a separate row changed the picture size in the identity check). Powers other than 2 and 3 draw with their own shader program (`FRACTIONAL_POWER`, an `#ifdef` with each old line in its `#else`; renderer.js program key `variant + 10`), so the default programs are unchanged: a first try that put the branch into the shared loop changed pixels in 10 default states. The view re-fits to the exponent while it is still the opening view (`powerViewBounds`); the exponent is in share links (`pw`, 2..6, lenient), the info card ("Multibrot, power 2.35") and the Julia pane; powers off 2 and 3 have no deep zoom (`isFractionalPower`, floor `FRACTIONAL_POWER_MIN_SCALE` 5e-5) and show a faint seam on the negative real axis (principal branch). Verified (tier 3): lint, stamp, `node scripts/default-identity.mjs check` (all states identical), a float64 comparison of the black interior at p = 2.5, 3.5, 4.5 and 6 (98.95% to 99.45% of 8946 sampled pixels agree; the rest sit on the boundary; a throwaway script, not in the repo, so the oracle gates in `tests/README.md` are not run for it), the new `multibrot-power.spec.mjs` (6 tests) plus `dual`, `share-menu`, `controls-fade`, `link-notice`: 105 passed on webkit-iphone15 and chromium-desktop; the pictures at p = 2, 2.5, 3, 4, 5.37 and 6 and the toolbar looked at. Not verified: a real iPhone (the slider's feel, cost and battery of the extra shader), iPad, VoiceOver, the Places flights at p != 3, a picker thumbnail or Learn-more change (the fractal is the same entry). Open: no deep zoom off 2 and 3; 1 to 2 was left out on purpose (the bailout would have to grow as p nears 1).
 - DONE 2026-11-22 (`c91ae9e`, live site): the rating request no longer lands on top of the first-run tour: `reviewMaybeAsk` (`review-prompt.js`) returns false while
   the tour is up (`reviewTourUp`), so the next good moment after the tour asks. `review-prompt.spec.mjs` covers it; not verified in the app itself.
-- DECIDED 2026-11-22 (user): the store screenshots' place count stays as it is. The `5-burning-ship` promo caption counts `TELEPORT_DESTINATIONS` (162) and the picker's Places row uses `placeCount()` (163, with the animated Four Seasons); the caption keeps 162 because the animation isn't really a place. Nothing changed in `scripts/store-screenshots.mjs`; the picker's row still says 163.
 - DONE 2026-11-21 (`f35ad5f`, merged in `fce24a9`, 1.81.0): the "Learn more" link: a row at the bottom of the info card for 26 fractals and shapes (`wiki` field, `docs/learn-more-links.md`),
   opened through `Platform.openLink` (an in-app SFSafariViewController; a new tab on the web); privacy.html says so first (`cc56db9`, `bc1e4c4`). Not recorded as checked: the App Store privacy label.
 - DONE 2026-11-10 and 2026-11-16 (`80d15c9` in 1.80.3; `222ad6b`, merged in `51a4612`): the Sine L-plane's settle and deep zoom: 12 passes plus the drag preview (`gesturePreviewEligible`), then a perturbation path under
@@ -1594,13 +1571,12 @@ distance estimation → zoom-to-minibrot / AI discovery.
   `vector.spec.mjs` checks geometry. Left open: a lighter level of detail during a gesture (the dragon at depth 16, zoomed 4x, is the heaviest frame).
 - First-visit experience on the web and link previews (1.38.0; `189e823`): a first web visit with no share link flies from the whole set to a showpiece Mandelbrot place with the info card open, a dismissible welcome card,
   `og:` and description tags, a centered toolbar column on wide windows (web only); `cold-open.spec.mjs`. Checked on real devices later (see the 2026-11-02 entry).
-- 1.37.0 (build 245) submitted for App Review 2026-10-19 with the listing copy updated to 24 fractals and 98 places in English and French (`listing/copy/listing-1.37.0.md`), Spanish added (`copy/listing-es.md`), What's New covering 1.30.1–1.37.0, the new `2-picker` screenshots (iPhone 6.3", iPad 13") and the app preview videos. Screenshots and promo images now come from `scripts/store-screenshots.mjs` — `82cf394`
+- 1.37.0 (build 245) submitted for App Review 2026-10-19 (the listing side: see STRATEGY.md). Screenshots and promo images now come from `scripts/store-screenshots.mjs` — `82cf394`
 - Apollonian gasket (1.36.0, user idea 2026-10-17; `9e5abfe`): the (-1, 2, 2, 3) packing by iterated inversion, colored by inversion count, deep zoom through a float64 Möbius map (`apolloFrame`, sharp at 1.4e15x),
   six places including the spiral dive Golden Dive. Not checked on a phone at the time.
 - Phoenix deep zoom (1.34.0; `362a355`): float32 perturbation against one float64 reference, glitched pixels continue in exact fixed point. Checked by the user on the iPhone 15 (website, 1.35.2): Phoenix and Newton both sharp at depth.
 - Newton deep zoom (1.33.0; `732e5ca`): away from the origin, deep views render in exact 16.48 fixed point (WebGL2 uints), sharp to about 1e-11; the renderer asks for WebGL2 first.
 - Surprise me on every zoom fractal (1.31.0, 2026-10-15; `7155a63`): 21 places on Celtic, Multibrot³, Phoenix and the Rabbit, Dragon and Spiral Julia sets, three of them spiral dives; auto detail follows the zoom in dives.
-- New App Store screenshots for 1.25.0 (2026-10-15): six captioned shots per device in git-ignored `listing/1.25.0/` (iPhone 6.5" 1284x2778, iPad 13" 2064x2752), rendered from the web app in headless Chrome: Mini Mandelbrot with the legend card, the picker, Spiral Julia in dual view, Lace Tricorn, Armada, Pythagoras tree with play. Sierpinski deep zoom was tried and dropped: flat-looking at depth. Re-rendered 2026-10-15 for the 1.30.0 toolbar in `listing/1.30.0/`. What's New and a copy review are in `listing/copy/whats-new-1.30.0.md`; the full paste-ready English and French listing is `copy/listing-1.30.0.md`. Upload with the 1.30.0 release
 - 1.20.0 (build 174) live on the App Store 2026-10-14 (iTunes lookup API); user checked Carpet/Gasket deep zoom, the legend card and the colormap menu on a real phone 2026-10-15. Hold-and-slide depth speed (1.25.0) also checked on the phone ahead of the next release
 - Play/pause for pattern depth (1.25.0, 2026-10-14; `1e732f6`): Koch, tree and the line curves get a play button bouncing the depth slider and a hold-and-slide speed button (1/4x to 4x); the IFS row has a points slider and is left out.
 - Sierpinski carpet spiral dive (1.24.0, 2026-10-14; `809957b`): Surprise me on Carpet and Gasket flies a 7 s steady dive about 3^20 deep, turning 90 degrees per 3x, landing upright (Reduce Motion drops the spin); five Phoenix Julia places came with it.
