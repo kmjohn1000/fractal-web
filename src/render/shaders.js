@@ -431,6 +431,16 @@ vec2 haloMap(vec2 z, vec2 c) {
     vec2 zc = vec2(z.x, -z.y);
     return cMul(zc, zc) + c;
   }
+  // The Burning Ship and the Celtic fold z before or after squaring (an isometry, so log |f'| = log 2 + log |z| holds)
+  if (u_ftype == FTYPE_SHIP) {
+    vec2 za = vec2(abs(z.x), abs(z.y));
+    return cMul(za, za) + c;
+  }
+  if (u_ftype == FTYPE_CELTIC) {
+    vec2 zs = cMul(z, z);
+    zs.x = abs(zs.x);
+    return zs + c;
+  }
 #ifdef FRACTIONAL_POWER
   return cPowReal(z, u_power) + c;
 #else

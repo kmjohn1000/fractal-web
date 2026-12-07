@@ -392,7 +392,9 @@ def render_fields(name, tile=360, ss=SAMPLE_COUNT, flip=False):
             out["pt"][idx] = pt; out["cross"][idx] = cr
             out["Dn"][idx] = np.sqrt(da ** 2 + db ** 2 + dc_ ** 2 + dd ** 2) / np.sqrt(2.0)
             out["hcross"][idx] = hcross
-            out["hlam"][idx] = np.where(hdone, hres, 1.0)
+            # (-1: no multiplier for this map, the Ship, Celtic and Spider, which the app does not light with Halo; halo_image
+            # then lights it from |D| as before)
+            out["hlam"][idx] = np.where(hdone, hres, 1.0) if tail else -1.0
     print(f"{name}: iterated in {time.time() - t0:.1f}s, escaped {out['escaped'].mean() * 100:.1f}%",
           file=sys.stderr, flush=True)
     meta = dict(tile=tile, ss=SAMPLE_COUNT, ps_out=2 * v["s"] / tile, maxit=maxit, trap=list(v["trap"]),
@@ -405,7 +407,7 @@ def render_fields(name, tile=360, ss=SAMPLE_COUNT, flip=False):
 
 def cached_fields(name, tile, flip=False):
     CACHE.mkdir(parents=True, exist_ok=True)
-    f = CACHE / f"{name}-{tile}-s{SAMPLE_COUNT}{'-flip' if flip else ''}-v9.npz"  # bump when render_fields changes
+    f = CACHE / f"{name}-{tile}-s{SAMPLE_COUNT}{'-flip' if flip else ''}-v10.npz"  # bump when render_fields changes
     if f.exists():
         z = np.load(f)
         return {k: z[k] for k in z.files if k != "meta"}, json.loads(str(z["meta"]))
@@ -544,9 +546,12 @@ def halo_image(F, P, lut, density, shift):
         if P.get("julia"):
             h = F["hcross"]
             g = np.where(h < 0, 1.0, np.clip(np.log1p(np.maximum(h, 0.0)) / np.log1p(P["maxit"]), 0, 1))
-        else:
+        elif "hlam" in F:
             # log(1 + 1 / (1 - |lambda|)) over log(1 + HALO_RANGE), |lambda| from the cycle (shaders.js haloColor)
             g = np.clip(np.log1p(1.0 / np.maximum(1.0 - F["hlam"], 1e-6)) / np.log1p(HALO_RANGE), 0, 1)
+            g = np.where(F["hlam"] < 0, np.clip(np.log1p(F["Dn"]) / np.log1p(HALO_RANGE), 0, 1), g)
+        else:   # the fields without a cycle multiplier (the sine family, which the app doesn't light with Halo): log(1 + |D|)
+            g = np.clip(np.log1p(F["Dn"]) / np.log1p(HALO_RANGE), 0, 1)
     inside = lut_color(lut, (HALO_FLOOR + (1.0 - HALO_FLOOR) * g ** 0.8) * density + shift) * (HALO_DIM + HALO_GAIN * g)[..., None]
     img = np.where((F["escaped"] > 0)[..., None], outside, inside)
     return np.clip(img, 0, 1)
