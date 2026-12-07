@@ -14,6 +14,7 @@
 //   black   agreement of the "exactly black" masks (interior pixels)
 //   esc     mean absolute difference over the oracle's escaped pixels
 //   blur    mean absolute difference after averaging 8x8 blocks
+// A view x style pair the app doesn't offer (it draws Smooth instead, styleDrawn) is skipped, not a case.
 // Gates (set from Smooth's noise floor, see tests/README.md): every case
 // needs black >= 99.5% and blur <= 2; the "calm" views (low iteration
 // counts, no chaotic filament zones) also need mean <= 2 and >40 <= 1%.
@@ -123,10 +124,12 @@ async function renderApp(browser, v, style) {
     const png = await page.locator("#mainCanvas").screenshot({ animations: "disabled" });
     const state = await page.evaluate("window.__vt.inspect()");
     const path = await page.evaluate("lastMainDeepPath");
+    // The style the app really drew (color-styles.js styleDrawn): a style its fractal doesn't offer falls back to Smooth.
+    const drawn = await page.evaluate("styleDrawn(colorStyle.style, mainState)");
     if (errors.length || state.error || state.contextLost) throw new Error(`page problem: ${errors.join("; ")} ${state.error || ""}`);
     const img = PNG.sync.read(png);
     if (flip && v.ftype === "ship") flipRows(img);
-    return { png: img, path };
+    return { png: img, path, drawn };
   } finally {
     await context.close();
   }
@@ -205,8 +208,14 @@ try {
     if (!v) throw new Error(`no oracle view ${view}`);
     const deep = v.s < 1e-3;
     for (const style of styles) {
-      const ora = oracleRender(view, style);
       const app = await renderApp(browser, v, style);
+      // A style this view's fractal doesn't offer: the app draws Smooth there, so comparing it with the oracle's style
+      // measures nothing (Halo on the Burning Ship, the derivative styles on Spider and the sine maps). Not a case.
+      if (app.drawn !== style) {
+        console.log(`${view.padEnd(12)} ${style.padEnd(12)} ${"-".padEnd(13)} ${"".padStart(36)}   skip (not offered; the app draws ${app.drawn})`);
+        continue;
+      }
+      const ora = oracleRender(view, style);
       if (app.png.width !== TILE || app.png.height !== TILE) throw new Error(`canvas is ${app.png.width}x${app.png.height}`);
       const m = metrics(app.png, ora.img, ora.mask);
       const calm = CALM_VIEWS.has(view);
