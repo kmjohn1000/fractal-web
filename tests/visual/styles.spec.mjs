@@ -293,6 +293,34 @@ test.describe("Halo", () => {
     expect(Math.max(...lum) - Math.min(...lum), "the glow has a gradient").toBeGreaterThan(3);
   });
 
+  // Inside a period-p bulb D runs round a p-cycle instead of settling, so a Halo that read it at the last iteration
+  // changed with every maxIter (Auto detail changes it at each zoom step): the bulbs flickered. The glow is a mean
+  // over the last 64 iterations, so one or two more iterations leave the picture alone.
+  for (const [name, re, im, scale] of [["period 3", -0.12, 0.75, 0.03], ["period 4", -1.3, 0, 0.01]]) {
+    test(`the interior glow doesn't depend on maxIter (${name} bulb)`, async ({ page }) => {
+      const frames = [];
+      for (const mi of [1000, 1001, 1002]) {
+        await page.evaluate(([r, i, s, n, g]) => {
+          window["__vt"].fractal("Mandelbrot", g);
+          Object.assign(mainState, { cx: r, cy: i, scale: s, maxIter: n, iterAutoLocked: true });
+          setColorStyle({ style: "halo" }); requestRender();
+        }, [re, im, scale, mi, await page.evaluate(inferno)]);
+        await waitSettled(page);
+        frames.push(await grabPixels(page, 120));
+      }
+      let lit = 0;
+      for (let k = 0; k < frames[0].length; k += 4) if (frames[0][k] + frames[0][k + 1] + frames[0][k + 2] > 45) lit++;
+      expect(lit / (frames[0].length / 4), "the view is lit (inside the bulb)").toBeGreaterThan(0.9);
+      for (const f of frames.slice(1)) {
+        let sum = 0, worst = 0;
+        for (let k = 0; k < f.length; k += 4) { const d = Math.abs(f[k] - frames[0][k]) + Math.abs(f[k + 1] - frames[0][k + 1]) + Math.abs(f[k + 2] - frames[0][k + 2]); sum += d; worst = Math.max(worst, d / 3); }
+        // (the unfixed shader differs by tens of levels on average here)
+        expect(sum / (f.length / 4) / 3, "mean difference between maxIter 1000 and the next").toBeLessThan(2);
+        expect(worst, "worst pixel").toBeLessThan(25);
+      }
+    });
+  }
+
   // On a Julia set D shrinks inside a basin instead of settling, so the glow comes from the iteration
   // where it fell below a threshold (see haloCross): the Rabbit's bulbs glow from dark centers.
   test("on a Julia set the basins glow too", async ({ page }) => {
