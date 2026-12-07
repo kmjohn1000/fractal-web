@@ -10,7 +10,7 @@ import { apolloCapColor, apolloFrame } from "../fractals/apollonian.js?v=1.81.1"
 import { DIGIT_MAX_CELL_LEVEL, digitBase, digitCellFrame, digitCellLevel, digitColorCycle, digitFractalDepth, digitSubPixelColor, isDigitFractal } from "../fractals/digit-fractals.js?v=1.81.1";
 import { DEEP_ZOOM_THRESHOLD, FIXED_THIRD, PHOENIX_DEEP_SAMPLES, PHOENIX_EXACT_CAP, SAMPLE_OFFSETS, chooseReference, chooseReferenceExact, chooseSineLReference, computeReferenceOrbit, computeReferenceOrbitExact, exactReferencePoint, exactRender, exactRenderEligible, fixedLimbs, newtonDeepEligible, isFractionalPower, newtonOrbitF64, perturbationEligibleType, phoenixDeepEligible, phoenixEscapeF64, phoenixReference, sineLDeepEligible, sineLReferenceOrbit } from "../core/deepzoom.js?v=1.81.1";
 import { EXACT_FROM, EXACT_ONE, exactCenter, exactFracFor, exactValid, toExact } from "../core/view-math.js?v=1.81.1";
-import { colorStyle, colorStyleFor, styleDrawn, trapRangeFor } from "./color-styles.js?v=1.81.1";
+import { HALO_TAIL, colorStyle, colorStyleFor, styleDrawn, trapRangeFor } from "./color-styles.js?v=1.81.1";
 
 // ---------------------------------------------------------------- interior skip
 // A pixel that never escapes runs to the full iteration count, so an interior-heavy view is the slowest. The refinement passes
@@ -913,10 +913,12 @@ export function createFractalRenderer(canvas, host) {
 
     // Below exactRender.below (deepzoom.js) the reference comes from the view's exact center (BigInt), so the key names it.
     const useExact = exactRenderEligible(state);
+    // Halo's inside follows the orbit on past maxIter (haloLambda), so its reference orbit (parameter plane) runs that far too.
+    const haloTail = cs.glsl === 7 && !state.isJulia ? HALO_TAIL : 0;
     const key = [state.ftype, state.cx, state.cy, useExact ? (exactValid(state) ? state.ex + ":" + state.ey : "exact") : "",
       state.scale, state.rotation || 0, !!state.flipY,
       state.power, state.maxIter, state.isJulia, state.juliaC[0], state.juliaC[1],
-      canvas.width, canvas.height].join(",");
+      canvas.width, canvas.height, haloTail].join(",");
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, refOrbitTex);
     if (key !== refCacheKey) {
@@ -933,7 +935,7 @@ export function createFractalRenderer(canvas, host) {
         data.set(crit.data, view.data.length);
         refLen = view.length; critOffset = view.length; critLen = crit.length;
       } else if (useExact) {
-        const orbit = computeReferenceOrbitExact(state, 0n, 0n, pt[0], pt[1]);
+        const orbit = computeReferenceOrbitExact({ ...state, maxIter: state.maxIter + haloTail }, 0n, 0n, pt[0], pt[1]);
         data = orbit.data;
         refLen = orbit.length; critOffset = 0; critLen = orbit.length;
       } else if (state.isJulia) {
@@ -949,7 +951,7 @@ export function createFractalRenderer(canvas, host) {
         data.set(crit.data, view.data.length);
         refLen = view.length; critOffset = view.length; critLen = crit.length;
       } else {
-        const orbit = computeReferenceOrbit(state, 0, 0, rx, ry);
+        const orbit = computeReferenceOrbit({ ...state, maxIter: state.maxIter + haloTail }, 0, 0, rx, ry);
         data = orbit.data;
         refLen = orbit.length; critOffset = 0; critLen = orbit.length;
       }

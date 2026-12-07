@@ -369,16 +369,14 @@ vec3 reliefColor(int iter, vec2 z, vec4 D) {
 }
 
 // Halo: Relief outside, and the inside of the set (which Relief and the other
-// styles leave black) glowing. A pixel that never escapes is drawn from D at
-// the last iteration. Inside a bulb the orbit falls onto an attracting cycle
-// and D stays finite there, but it grows toward the bulb's boundary (it
-// diverges where the cycle stops attracting), so log(1 + |D|) is a glow that
-// is dim at each bulb's center and brightest at its rim. It colors the palette
+// styles leave black) glowing. A pixel that never escapes is lit from how
+// strongly its orbit's attracting cycle attracts (its multiplier, see
+// haloLambda), which is 0 at the center of each bulb and 1 at its rim, so the
+// glow is dim at each bulb's center and brightest at its rim. It colors the palette
 // from just above its dark end and brightens with it, so the palette, Repeat
 // and Shift all apply. The cardioid and bulb shortcut is off for this style
 // (renderEscapeFast), since it must see the orbit.
 const int STYLE_HALO = 7;
-const float HALO_RANGE = 40.0;       // |D| that reaches the brightest glow
 const float HALO_FLOOR = 0.12;       // palette position at the dimmest
 const float HALO_DIM = 0.25;         // brightness at the dimmest
 const float HALO_GAIN = 1.1;         // brightness added at the brightest
@@ -408,10 +406,72 @@ vec2 haloCross(vec2 s, int i, vec4 D) {
   return s;
 }
 
+// In the Mandelbrot family the inside is lit from the attracting cycle's multiplier instead of from D. In a bulb of
+// period p, D doesn't settle but runs round a p-cycle, so reading it at the last iteration picked a different phase
+// of it each time maxIter changed (Auto detail changes it with every zoom step) and the bulbs flickered. The
+// multiplier lambda = the product of f'(z_j) over one period is the same at every phase and every maxIter: 0 at a
+// component's nucleus, 1 at its rim, whatever its period or depth. After the orbit loop, a pixel that never escaped
+// steps on from its last z until the orbit comes back to it, adding up log |f'| on the way. A first near-return at
+// step p is only a candidate (an orbit can pass close to itself, e.g. near a repelling fixed point, without being on
+// its cycle, or linger near a repelling fixed point): it counts once the orbit is back again at step 2p and the
+// sum is negative (the cycle attracts), and then |lambda| = exp(half the sum) (the sum over two periods). So the
+// longest period it follows is HALO_PMAX / 2. No confirmed return in time (the rim, where
+// the orbit is still settling, a chaotic orbit or a longer period) counts as |lambda| = 1, the brightest. s.x is
+// |lambda|. The loop itself carries nothing for it, so the cost is two periods a pixel.
+// (Tricorn: |f'| = 2 |z| likewise, its cycle's size; Multibrot^p: p |z|^(p - 1).)
+const int HALO_PMAX = 256;           // the longest period it follows
+const float HALO_CONV = 1e-6;       // |z_(N+p) - z_N|^2 below this: the orbit has come back
+// The glow is log(1 + g) over log(1 + HALO_RANGE) with g = 1 / (1 - |lambda|): what |D| is at a fixed point of the map
+// (D = 1 / (1 - lambda)), where the old look read it, so a cardioid looks as it did (dim at the nucleus, full from
+// |lambda| = 0.975 out) and every other component and minibrot gets the same ramp.
+const float HALO_RANGE = 40.0;       // g that reaches the brightest glow
+
+vec2 haloMap(vec2 z, vec2 c) {
+  if (u_ftype == FTYPE_TRICORN) {
+    vec2 zc = vec2(z.x, -z.y);
+    return cMul(zc, zc) + c;
+  }
+#ifdef FRACTIONAL_POWER
+  return cPowReal(z, u_power) + c;
+#else
+  vec2 zsq = cMul(z, z);
+  if (u_power > 2.5) zsq = cMul(zsq, z);
+  return zsq + c;
+#endif
+}
+
+// log |f'(z)|
+float haloLogDeriv(vec2 z) {
+  return log(u_power) + (u_power - 1.0) * 0.5 * log(max(dot(z, z), 1e-30));
+}
+
+// |lambda| of the cycle z has settled onto, by the plain float32 orbit (c the pixel's)
+float haloLambda(vec2 z, vec2 c) {
+  vec2 z0 = z;
+  float lg = 0.0;
+  int jc = 0;                          // the candidate period: the step of the nearest return so far
+  float dc2 = 1.0;                     // its squared distance
+  for (int j = 1; j <= HALO_PMAX; j++) {
+    lg += haloLogDeriv(z);
+    z = haloMap(z, c);
+    vec2 d = z - z0;
+    float d2 = dot(d, d);
+    bool near = d2 < HALO_CONV;
+    if (jc > 0 && j == 2 * jc) {
+      if (near && lg < 0.0) return exp(0.5 * lg);
+      jc = 0;
+    }
+    // (a nearer return before the candidate's confirmation takes its place: an orbit that sits near z_maxIter for a few
+    // steps before its true return, round a superattracting point, say, makes a run of near ones)
+    if (near && (jc == 0 || (d2 < dc2 && j < 2 * jc))) { jc = j; dc2 = d2; }
+  }
+  return 1.0;
+}
+
 vec3 haloColor(vec4 D, vec2 s) {
   float t = u_isJulia
     ? (s.x < 0.0 ? 1.0 : clamp(log(1.0 + s.x) / log(1.0 + float(u_maxIter)), 0.0, 1.0))
-    : clamp(log(1.0 + haloNorm(D)) / log(1.0 + HALO_RANGE), 0.0, 1.0);
+    : clamp(log(1.0 + 1.0 / max(1.0 - s.x, 1e-6)) / log(1.0 + HALO_RANGE), 0.0, 1.0);
   return styleColor(HALO_FLOOR + (1.0 - HALO_FLOOR) * pow(t, 0.8)) * (HALO_DIM + HALO_GAIN * t);
 }
 
@@ -1069,7 +1129,7 @@ vec3 renderEscapeFast(vec2 p) {
   vec2 zPrev = vec2(0.0);
 #if COLOR_VARIANT == 1
   vec4 D = glowStart();
-  vec2 haloS = vec2(-1.0, 1.0);   // Julia Halo's crossing, see haloCross
+  vec2 haloS = vec2(-1.0, 1.0);   // Julia Halo's crossing (haloCross), else |lambda| (haloLambda) after the loop
 #elif COLOR_VARIANT == 2
   vec4 S = stripeStart();
 #elif COLOR_VARIANT == 3
@@ -1127,7 +1187,10 @@ vec3 renderEscapeFast(vec2 p) {
   return trapColor(T, escaped);
 #endif
 #if COLOR_VARIANT == 1
-  if (!escaped) return u_style == STYLE_HALO ? haloColor(D, haloS) : u_style == STYLE_PAPER ? PAPER_HOLE : vec3(0.0);
+  if (!escaped) {
+    if (u_style == STYLE_HALO && !u_isJulia) haloS.x = haloLambda(z, c);
+    return u_style == STYLE_HALO ? haloColor(D, haloS) : u_style == STYLE_PAPER ? PAPER_HOLE : vec3(0.0);
+  }
 #else
   if (!escaped) return vec3(0.0);
 #endif
@@ -1210,6 +1273,39 @@ vec2 refOrbitAt(int index) {
 // Z[0] = 0 it's still small and float32 keeps its precision. Every later
 // rebase returns to the critical orbit's start, exactly like parameter
 // mode. (Ported from how deep-zoom renderers handle Julia sets.)
+#if COLOR_VARIANT == 1
+// haloLambda by perturbation, from the loop's state: the same steps (and rebases) as the loop below, onward from z.
+float haloLambdaPert(vec2 dz, vec2 dc, int base, int len, int m, vec2 Zm) {
+  vec2 z0 = Zm + dz;
+  float lg = 0.0;
+  int jc = 0;
+  float dc2 = 1.0;
+  for (int j = 1; j <= HALO_PMAX; j++) {
+    lg += haloLogDeriv(Zm + dz);
+    dz = perturbStep(Zm, dz, dc);
+    m++;
+    Zm = refOrbitAt(base + m);
+    vec2 full = Zm + dz;
+    vec2 d = full - z0;
+    float d2 = dot(d, d);
+    bool near = d2 < HALO_CONV;
+    if (jc > 0 && j == 2 * jc) {
+      if (near && lg < 0.0) return exp(0.5 * lg);
+      jc = 0;
+    }
+    if (near && (jc == 0 || (d2 < dc2 && j < 2 * jc))) { jc = j; dc2 = d2; }
+    if (dot(full, full) < dot(dz, dz) || m >= len - 1) {
+      dz = full;
+      base = u_critOffset;
+      len = u_critLen;
+      m = 0;
+      Zm = vec2(0.0);
+    }
+  }
+  return 1.0;
+}
+#endif
+
 vec3 renderEscapePerturbation(vec2 uv) {
   vec2 offset = uv * u_scale * 2.0 - u_refOffset;
   vec2 dc = u_isJulia ? vec2(0.0) : offset;
@@ -1272,7 +1368,10 @@ vec3 renderEscapePerturbation(vec2 uv) {
   return trapColor(T, escaped);
 #endif
 #if COLOR_VARIANT == 1
-  if (!escaped) return u_style == STYLE_HALO ? haloColor(D, haloS) : u_style == STYLE_PAPER ? PAPER_HOLE : vec3(0.0);
+  if (!escaped) {
+    if (u_style == STYLE_HALO && !u_isJulia) haloS.x = haloLambdaPert(dz, dc, base, len, m, Zm);
+    return u_style == STYLE_HALO ? haloColor(D, haloS) : u_style == STYLE_PAPER ? PAPER_HOLE : vec3(0.0);
+  }
 #else
   if (!escaped) return vec3(0.0);
 #endif

@@ -293,6 +293,50 @@ test.describe("Halo", () => {
     expect(Math.max(...lum) - Math.min(...lum), "the glow has a gradient").toBeGreaterThan(3);
   });
 
+  // Inside a period-p bulb D runs round a p-cycle instead of settling, so a Halo that read it at the last iteration
+  // changed with every maxIter (Auto detail changes it at each zoom step): the bulbs flickered. The glow is lit from
+  // the cycle's multiplier (haloLambda), the same at every phase, so ten more iterations leave the picture alone: the
+  // nuclei of periods 2 to 8, and a period-39 minibrot (-0.7436423... + 0.1318265...i, the perturbation path).
+  for (const [name, re, im, scale] of [["period 2", -1, 0, 0.002], ["period 3", -0.12256116687665357, 0.7448617666197442, 0.002],
+    ["period 4", -0.15652016683375508, 1.0322471089228318, 0.002], ["period 5", -0.504340175446244, 0.562765761452982, 0.002],
+    ["period 6", -0.11341865594943656, 0.8605694725015732, 0.001], ["period 7", -0.12749997354636303, 0.9874609094894568, 0.0004],
+    ["period 8", -0.6061855588948263, 0.6840316164760132, 0.00003], ["period 39", -0.74364230165788592, 0.13182651981259472, 4e-7]]) {
+    test(`the interior glow doesn't depend on maxIter (${name} bulb)`, async ({ page }) => {
+      const frames = [];
+      for (const mi of [1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009]) {
+        await page.evaluate(([r, i, s, n, g]) => {
+          window["__vt"].fractal("Mandelbrot", g);
+          Object.assign(mainState, { cx: r, cy: i, scale: s, maxIter: n, iterAutoLocked: true });
+          setColorStyle({ style: "halo" }); requestRender();
+        }, [re, im, scale, mi, await page.evaluate(inferno)]);
+        await waitSettled(page);
+        frames.push(await grabPixels(page, 120));
+      }
+      let lit = 0;
+      for (let k = 0; k < frames[0].length; k += 4) if (frames[0][k] + frames[0][k + 1] + frames[0][k + 2] > 45) lit++;
+      expect(lit / (frames[0].length / 4), "the view is lit (inside the bulb)").toBeGreaterThan(0.9);
+      for (const f of frames.slice(1)) {
+        let sum = 0, worst = 0;
+        for (let k = 0; k < f.length; k += 4) { const d = Math.abs(f[k] - frames[0][k]) + Math.abs(f[k + 1] - frames[0][k + 1]) + Math.abs(f[k + 2] - frames[0][k + 2]); sum += d; worst = Math.max(worst, d / 3); }
+        // (the unfixed shader differs by tens of levels on average here)
+        expect(sum / (f.length / 4) / 3, "mean difference between maxIter 1000 and the next").toBeLessThan(0.5);
+        expect(worst, "worst pixel").toBeLessThan(8);
+      }
+    });
+  }
+
+  // A deep minibrot's inside glows like the main set's bulbs, from a dim center to a bright rim, instead of one flat
+  // color: the Mini Mandelbrot place, zoomed to well inside the minibrot.
+  test("a minibrot's inside has a gradient, not one flat color", async ({ page }) => {
+    await page.evaluate(`${place("Mini Mandelbrot")}; setColorStyle({ style: "halo" }); mainState.scale *= 0.1; requestRender();`);
+    await waitSettled(page);
+    const px = await grabPixels(page, 120);
+    const levels = new Set(); let lo = 255, hi = 0;
+    for (let k = 0; k < px.length; k += 4) { const l = 0.3 * px[k] + 0.59 * px[k + 1] + 0.11 * px[k + 2]; levels.add(Math.round(l / 4)); lo = Math.min(lo, l); hi = Math.max(hi, l); }
+    expect(hi - lo, "luminance range").toBeGreaterThan(25);
+    expect(levels.size, "distinct brightness steps").toBeGreaterThan(12);
+  });
+
   // On a Julia set D shrinks inside a basin instead of settling, so the glow comes from the iteration
   // where it fell below a threshold (see haloCross): the Rabbit's bulbs glow from dark centers.
   test("on a Julia set the basins glow too", async ({ page }) => {

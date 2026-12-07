@@ -57,10 +57,12 @@ STRIPE_GAIN = 2.2    # contrast gain around 0.5
 DE_RANGE = 40.0      # distance estimate: glow fades out over this many CSS pixels
 TRAP_RANGE = 1.0     # point trap distance that maps to the far end of the colormap
 CROSS_RANGE = 0.2    # the same for the cross trap
-HALO_RANGE = 40.0    # halo: |D| that reaches the brightest interior glow
+HALO_RANGE = 40.0    # halo: g = 1 / (1 - |lambda|) that reaches the brightest interior glow
 HALO_FLOOR = 0.12    # palette position at the dimmest interior
 HALO_DIM = 0.25      # brightness at the dimmest
 HALO_GAIN = 1.1      # brightness added at the brightest
+HALO_PMAX = 256      # halo, Mandelbrot family: the longest period followed (haloLambda), steps past maxit
+HALO_CONV = 1e-6     # halo: |z_(N+p) - z_N|^2 below this: the orbit has come back
 HALO_EPS = 1e-3      # halo on a Julia set: the |D| whose crossing time lights the interior
 PAPER_BAND = 2.0     # paper cut: iterations of n per layer
 PAPER_STEP = 0.1     # palette positions from one layer to the next
@@ -282,12 +284,19 @@ def render_fields(name, tile=360, ss=SAMPLE_COUNT, flip=False):
         da = np.zeros(N); db = np.zeros(N); dc_ = np.zeros(N); dd = np.zeros(N)
         add = 1.0
     tx, ty = v["trap"]
-    names = ("steps", "zabs", "logD", "E", "Eprev", "Ea", "Eaprev", "pt", "cross", "escaped", "gx", "gy", "Dn", "hcross")
+    names = ("steps", "zabs", "logD", "E", "Eprev", "Ea", "Eaprev", "pt", "cross", "escaped", "gx", "gy", "Dn", "hcross", "hlam")
     out = {k: np.zeros(N) for k in names}
     out["pt"][:] = 1e9; out["cross"][:] = 1e9
     out["hcross"][:] = -1.0
     # halo style, Julia: the iteration where |D| first fell below HALO_EPS (-1: never), and |D| the step before
     hcross = np.full(N, -1.0); hprev = np.ones(N)
+    # halo style, Mandelbrot family (shaders.js haloLambda): a pixel that never escapes follows its orbit up to HALO_PMAX
+    # steps past maxit until it comes back to where it was at maxit (a first near-return at j is a candidate period, confirmed
+    # by one at 2j), adding up log |f'|; hlg = that sum, hres = |lambda| = exp(hlg / 2) once confirmed (hdone), else 1. (Those steps are not part of the escape test or the other
+    # styles: their fields are kept as they were at maxit, in hsnap.)
+    tail = HALO_PMAX if (not julia and v["ftype"] in ("mandel", "mandel3", "tricorn")) else 0
+    hlg = np.zeros(N); hres = np.ones(N); hdone = np.zeros(N, dtype=bool); hz0x = np.zeros(N); hz0y = np.zeros(N); hsnap = None
+    hjc = np.zeros(N, dtype=np.int64); hbd = np.ones(N)   # the candidate period (0: none) and its squared distance
     idx = np.arange(N)
     E = np.zeros(N); Eprev = np.zeros(N)    # windowed stripe average (atan)
     Ea = np.zeros(N); Eaprev = np.zeros(N)  # the same with the algebraic k = 4 stripe (no trig)
@@ -296,8 +305,13 @@ def render_fields(name, tile=360, ss=SAMPLE_COUNT, flip=False):
     t0 = time.time()
     lam = STRIPE_LAM
     with np.errstate(all="ignore"):
-        for it in range(1, maxit + 1):
+        for it in range(1, maxit + tail + 1):
             fx, fy, p, q, r, s = jacobian(v["ftype"], zx, zy)
+            if it == maxit + 1:   # the tail begins: z is z_maxit; keep the fields the other styles read
+                hz0x, hz0y = zx.copy(), zy.copy()
+                hsnap = (pt.copy(), cr.copy(), da.copy(), db.copy(), dc_.copy(), dd.copy())
+            if it > maxit:
+                hlg = hlg + 0.5 * np.log(np.abs(p * s - q * r) + 1e-300)
             na = p * da + q * dc_ + add
             nb = p * db + q * dd
             nc = r * da + s * dc_
@@ -332,7 +346,18 @@ def render_fields(name, tile=360, ss=SAMPLE_COUNT, flip=False):
                 dxp = zx - tx; dyp = zy - ty
                 pt = np.minimum(pt, np.hypot(dxp, dyp))
                 cr = np.minimum(cr, np.minimum(np.abs(dxp), np.abs(dyp)))
-            esc = zx * zx + zy * zy > ESC_SQ
+            if it > maxit:   # z_(maxit + j) near z_maxit: a first one at j is a candidate period, confirmed by one at 2j
+                j = it - maxit
+                d2 = (zx - hz0x) ** 2 + (zy - hz0y) ** 2
+                near = d2 < HALO_CONV
+                at2 = ~hdone & (hjc > 0) & (j == 2 * hjc)
+                found = at2 & near & (hlg < 0)
+                hres = np.where(found, np.exp(0.5 * hlg), hres)
+                hdone = hdone | found
+                hjc = np.where(at2 & ~found, 0, hjc)
+                take = ~hdone & near & ((hjc == 0) | ((d2 < hbd) & (j < 2 * hjc)))   # (a nearer return before the confirmation replaces it)
+                hjc = np.where(take, j, hjc); hbd = np.where(take, d2, hbd)
+            esc = (zx * zx + zy * zy > ESC_SQ) & (it <= maxit)
             if esc.any():
                 e = idx[esc]
                 out["steps"][e] = it
@@ -351,6 +376,8 @@ def render_fields(name, tile=360, ss=SAMPLE_COUNT, flip=False):
                 da, db, dc_, dd = da[k], db[k], dc_[k], dd[k]
                 pt, cr, E, Eprev, Ea, Eaprev = pt[k], cr[k], E[k], Eprev[k], Ea[k], Eaprev[k]
                 hcross, hprev = hcross[k], hprev[k]
+                hlg, hres, hdone, hz0x, hz0y, hjc = hlg[k], hres[k], hdone[k], hz0x[k], hz0y[k], hjc[k]
+                hbd = hbd[k]
                 if deep:
                     dzx, dzy, ridx = dzx[k], dzy[k], ridx[k]
                 if idx.size == 0:
@@ -360,10 +387,12 @@ def render_fields(name, tile=360, ss=SAMPLE_COUNT, flip=False):
                 dzx = np.where(rb, zx, dzx); dzy = np.where(rb, zy, dzy)
                 ridx = np.where(rb, 0, ridx)
         if idx.size:  # never escaped: interior; the trap minima still color it
+            if hsnap is not None:
+                pt, cr, da, db, dc_, dd = hsnap
             out["pt"][idx] = pt; out["cross"][idx] = cr
-            # the halo style lights the interior from D after the last iteration
             out["Dn"][idx] = np.sqrt(da ** 2 + db ** 2 + dc_ ** 2 + dd ** 2) / np.sqrt(2.0)
             out["hcross"][idx] = hcross
+            out["hlam"][idx] = np.where(hdone, hres, 1.0)
     print(f"{name}: iterated in {time.time() - t0:.1f}s, escaped {out['escaped'].mean() * 100:.1f}%",
           file=sys.stderr, flush=True)
     meta = dict(tile=tile, ss=SAMPLE_COUNT, ps_out=2 * v["s"] / tile, maxit=maxit, trap=list(v["trap"]),
@@ -376,7 +405,7 @@ def render_fields(name, tile=360, ss=SAMPLE_COUNT, flip=False):
 
 def cached_fields(name, tile, flip=False):
     CACHE.mkdir(parents=True, exist_ok=True)
-    f = CACHE / f"{name}-{tile}-s{SAMPLE_COUNT}{'-flip' if flip else ''}-v5.npz"  # bump when render_fields changes
+    f = CACHE / f"{name}-{tile}-s{SAMPLE_COUNT}{'-flip' if flip else ''}-v9.npz"  # bump when render_fields changes
     if f.exists():
         z = np.load(f)
         return {k: z[k] for k in z.files if k != "meta"}, json.loads(str(z["meta"]))
@@ -506,7 +535,7 @@ def relief_shade(F):
 
 def halo_image(F, P, lut, density, shift):
     """Halo, as haloColor and styleLit in shaders.js: Relief outside; inside the set (the cardioid and bulb
-    shortcut is off for this style) the glow from |D| after the last iteration, or on a Julia set from the
+    shortcut is off for this style) the glow from the attracting cycle's multiplier |lambda| (hlam), or on a Julia set from the
     iteration where |D| fell below HALO_EPS (-1, never, is the brightest)."""
     t, _ = style_t(F, P, "relief")
     t = np.nan_to_num(t, nan=0.0, posinf=1.0, neginf=0.0)
@@ -516,7 +545,8 @@ def halo_image(F, P, lut, density, shift):
             h = F["hcross"]
             g = np.where(h < 0, 1.0, np.clip(np.log1p(np.maximum(h, 0.0)) / np.log1p(P["maxit"]), 0, 1))
         else:
-            g = np.clip(np.log1p(F["Dn"]) / np.log1p(HALO_RANGE), 0, 1)
+            # log(1 + 1 / (1 - |lambda|)) over log(1 + HALO_RANGE), |lambda| from the cycle (shaders.js haloColor)
+            g = np.clip(np.log1p(1.0 / np.maximum(1.0 - F["hlam"], 1e-6)) / np.log1p(HALO_RANGE), 0, 1)
     inside = lut_color(lut, (HALO_FLOOR + (1.0 - HALO_FLOOR) * g ** 0.8) * density + shift) * (HALO_DIM + HALO_GAIN * g)[..., None]
     img = np.where((F["escaped"] > 0)[..., None], outside, inside)
     return np.clip(img, 0, 1)
