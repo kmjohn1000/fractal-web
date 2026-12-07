@@ -76,6 +76,13 @@ privacy-label change.
 
 ## Now
 
+- [ ] Oracle gates fail on seven views at main's HEAD (found 2026-12-06,
+      before any Halo change): `node scripts/oracle-compare.mjs` reports FAIL
+      for ship, armada, celtic, twinships, spider, spiderfans and lplane.
+      Likely the gates tightened in 578f755 being too tight for these
+      fractals, or a real float32 gap on them. Find which per view (re-run
+      at the old gates, look at the error maps), then fix the shader or set
+      per-fractal gates with the reason in `tests/README.md`.
 - [ ] Visual tests: picture and toolbar apart (user idea 2026-12-06; not
       approved to build). Most screenshot specs capture the whole page, so a
       toolbar change (the 2.0 bar: the Detail row, Info, Box zoom) makes every
