@@ -1405,18 +1405,48 @@ distance estimation → zoom-to-minibrot / AI discovery.
       shimmer while panning, a 2-minute session, older phones. Next step if
       pursued: a second spike that feeds the app's deep-zoom path into the
       height pass.
-- [ ] A different terrain look to spike (user brief 2026-12-06; spike only,
-      not approved to build): the escape-time field as a height map drawn as
-      a few hundred glowing horizontal line strips (ridgelines) over black,
-      not a shaded surface. Height from the smoothed escape time in the vertex
-      shader (static UV grid, ~200 rows x 512 vertices, configurable),
-      log/sqrt compression and a height-scale uniform, interior as a plateau
-      or a crater; hue from an existing colormap, additive blending, no depth
-      test; perspective camera with tilt and a slow auto-orbit, an optional
-      bowl/cylinder curve (off by default). One-finger drag orbits, pinch
-      zooms the fractal; one "Terrain" switch in the existing view mechanism,
-      and back to 2D restores the 2D state exactly. Measure look and phone
-      cost.
+- [ ] Terrain view: the ridgeline look as a feature (user 2026-12-06: "Plan
+      it as a feature" after trying the spike on the phone, "That's pretty
+      rad"; planned, build not yet started). Where it starts: the spike, two
+      rounds on local branch `spike/terrain-view` (676a3d2, never pushed;
+      `SPIKE_NOTES.md` there has the knobs and measurements). The spike
+      draws the Mandelbrot escape time as a height map: about 110 thick
+      rainbow lines with hidden-line removal (a depth pre-pass of the
+      surface into its own FBO), a half-resolution glow, a low close
+      perspective camera, one-finger orbit/tilt, pinch zoom. Turning it off
+      gives a pixel-identical flat picture. The code is one module
+      (`src/render/terrain.js`) plus small hooks in `render-layout.js`,
+      `interaction.js`, `index.html`, `app.js`. Mac: 61 fps, 1.2 to 2.4 ms a
+      draw; iPhone: runs (user saw it), fps not yet measured. Estimate 3 to 5
+      days. Steps:
+      1. Measure on the iPhone first (the spike's `#terrainfps` overlay,
+         Copy button) at dpr 2 and 3. Add real off switches for the glow,
+         grid and smoothing passes, and quality tiers by device if it falls
+         under 50 fps.
+      2. Look, toward the user's reference: the lines on the cliff walls
+         run across the view (stacked stripes), not down it; the floor
+         curves up into a bowl with concentric lines; a lusher layered glow;
+         the interior plateau not a flat bright slab. Decide the default
+         color: the spike's rainbow, or the current colormap (`color:mix`).
+      3. Camera: auto-fit to the view, so deep views never put the camera
+         inside the terrain, and the whole set fills a portrait screen.
+      4. Placement: a Terrain row in the Looks sheet, not the spike's corner
+         button (the More sheet has no opener on the zoom fractals). An
+         accessibility label, and Reduce Motion stops the slow sway.
+      5. Which fractals: Mandelbrot first, then the escape-time family that
+         shares its height pass (Julia, Burning Ship, Tricorn, Celtic,
+         Multibrot); not Newton, Nova, Phoenix or the pattern modes. Each
+         added fractal needs the height pass checked with its own program.
+      6. Depth: the spike hides Terrain deeper than half-height 2e-5
+         (float32 heights). Later: feed the deep-zoom (perturbation) path
+         into the height pass.
+      7. Save, Share, 4K/8K export and dive video while Terrain is on:
+         decide per path (save the 3D picture, or turn Terrain off first).
+         Share links: no Terrain field at first.
+      8. Test the packed RGBA8 height fallback and WebKit. Specs: on/off
+         pixel-identical (the spike's), a refinement pass still completes
+         after off, a Terrain screenshot, and `default-identity` at 0
+         differing pixels with Terrain off.
 
 ### Discovery
 - [ ] AI-curated "find something beautiful" auto-discovery
