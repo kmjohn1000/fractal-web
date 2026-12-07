@@ -485,6 +485,11 @@ or need Python with numpy and Pillow:
   Measured, all within the gates (blurred difference): Smooth 0.03-0.64, Bands 0.07-0.63,
   Glow 0.03-0.58, Stripes 0.10-0.72, Relief 0.02-0.48, Point 0.02-1.46 and Cross 0.06-1.12
   (Glow and Relief are not offered for Spider and the sine family and are not judged there).
+  A view x style pair the app doesn't offer is skipped by the script itself (it asks the page's
+  `styleDrawn`; the app draws Smooth there): Halo on the Burning Ship and Celtic views (ship, armada,
+  celtic, twinships), and Glow, Relief, Paper cut and Halo on Spider and the sine maps. Before
+  2026-12-06 those pairs were compared anyway and reported FAIL in every run, against the app's
+  Smooth (investigated that day: every offered pair on those views was within the gates).
   Smooth's mean difference over those views is 0.06-4.00 (valley, the worst), seahorse 2.19
   and minibrot 0.84, from 0.64-10.55, 7.75 and 3.66. The deep views run the perturbation path against
   float64 perturbation. Point and Cross take a per-view range: the 2nd-98th
