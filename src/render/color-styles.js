@@ -61,7 +61,8 @@ export const COLOR_STYLES = [
 ];
 export const COLOR_BANDS_RANGE = [0.25, 8];
 // Halo's inside (haloLambda, shaders.js) follows the orbit up to this many steps past maxIter, to find its cycle (the
-// longest period it lights; HALO_PMAX there), so a perturbation reference orbit is made this much longer for it.
+// longest period it lights is half of that, as a return is confirmed at twice the period; HALO_PMAX there), so a
+// perturbation reference orbit is made this much longer for it.
 export const HALO_TAIL = 256;
 // A style's id in share links (st=); "c" is taken by the vector modes' solid
 // color, so the three fields are st (style), cd (bands) and co (shift).

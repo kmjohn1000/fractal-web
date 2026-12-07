@@ -291,11 +291,12 @@ def render_fields(name, tile=360, ss=SAMPLE_COUNT, flip=False):
     # halo style, Julia: the iteration where |D| first fell below HALO_EPS (-1: never), and |D| the step before
     hcross = np.full(N, -1.0); hprev = np.ones(N)
     # halo style, Mandelbrot family (shaders.js haloLambda): a pixel that never escapes follows its orbit up to HALO_PMAX
-    # steps past maxit until it comes back to where it was at maxit (the period), adding up log |f'|; hlg = that sum,
-    # hres = |lambda| once it has come back (hdone), else 1. (Those steps are not part of the escape test or the other
+    # steps past maxit until it comes back to where it was at maxit (a first near-return at j is a candidate period, confirmed
+    # by one at 2j), adding up log |f'|; hlg = that sum, hres = |lambda| = exp(hlg / 2) once confirmed (hdone), else 1. (Those steps are not part of the escape test or the other
     # styles: their fields are kept as they were at maxit, in hsnap.)
     tail = HALO_PMAX if (not julia and v["ftype"] in ("mandel", "mandel3", "tricorn")) else 0
     hlg = np.zeros(N); hres = np.ones(N); hdone = np.zeros(N, dtype=bool); hz0x = np.zeros(N); hz0y = np.zeros(N); hsnap = None
+    hjc = np.zeros(N, dtype=np.int64); hbd = np.ones(N)   # the candidate period (0: none) and its squared distance
     idx = np.arange(N)
     E = np.zeros(N); Eprev = np.zeros(N)    # windowed stripe average (atan)
     Ea = np.zeros(N); Eaprev = np.zeros(N)  # the same with the algebraic k = 4 stripe (no trig)
@@ -345,10 +346,17 @@ def render_fields(name, tile=360, ss=SAMPLE_COUNT, flip=False):
                 dxp = zx - tx; dyp = zy - ty
                 pt = np.minimum(pt, np.hypot(dxp, dyp))
                 cr = np.minimum(cr, np.minimum(np.abs(dxp), np.abs(dyp)))
-            if it > maxit:   # z_(maxit + j) back at z_maxit: the cycle's period is j
-                found = ~hdone & ((zx - hz0x) ** 2 + (zy - hz0y) ** 2 < HALO_CONV)
-                hres = np.where(found, np.where(hlg < 0, np.exp(hlg), 1.0), hres)
+            if it > maxit:   # z_(maxit + j) near z_maxit: a first one at j is a candidate period, confirmed by one at 2j
+                j = it - maxit
+                d2 = (zx - hz0x) ** 2 + (zy - hz0y) ** 2
+                near = d2 < HALO_CONV
+                at2 = ~hdone & (hjc > 0) & (j == 2 * hjc)
+                found = at2 & near & (hlg < 0)
+                hres = np.where(found, np.exp(0.5 * hlg), hres)
                 hdone = hdone | found
+                hjc = np.where(at2 & ~found, 0, hjc)
+                take = ~hdone & near & ((hjc == 0) | ((d2 < hbd) & (j < 2 * hjc)))   # (a nearer return before the confirmation replaces it)
+                hjc = np.where(take, j, hjc); hbd = np.where(take, d2, hbd)
             esc = (zx * zx + zy * zy > ESC_SQ) & (it <= maxit)
             if esc.any():
                 e = idx[esc]
@@ -368,7 +376,8 @@ def render_fields(name, tile=360, ss=SAMPLE_COUNT, flip=False):
                 da, db, dc_, dd = da[k], db[k], dc_[k], dd[k]
                 pt, cr, E, Eprev, Ea, Eaprev = pt[k], cr[k], E[k], Eprev[k], Ea[k], Eaprev[k]
                 hcross, hprev = hcross[k], hprev[k]
-                hlg, hres, hdone, hz0x, hz0y = hlg[k], hres[k], hdone[k], hz0x[k], hz0y[k]
+                hlg, hres, hdone, hz0x, hz0y, hjc = hlg[k], hres[k], hdone[k], hz0x[k], hz0y[k], hjc[k]
+                hbd = hbd[k]
                 if deep:
                     dzx, dzy, ridx = dzx[k], dzy[k], ridx[k]
                 if idx.size == 0:
@@ -396,7 +405,7 @@ def render_fields(name, tile=360, ss=SAMPLE_COUNT, flip=False):
 
 def cached_fields(name, tile, flip=False):
     CACHE.mkdir(parents=True, exist_ok=True)
-    f = CACHE / f"{name}-{tile}-s{SAMPLE_COUNT}{'-flip' if flip else ''}-v8.npz"  # bump when render_fields changes
+    f = CACHE / f"{name}-{tile}-s{SAMPLE_COUNT}{'-flip' if flip else ''}-v9.npz"  # bump when render_fields changes
     if f.exists():
         z = np.load(f)
         return {k: z[k] for k in z.files if k != "meta"}, json.loads(str(z["meta"]))

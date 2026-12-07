@@ -411,10 +411,13 @@ vec2 haloCross(vec2 s, int i, vec4 D) {
 // of it each time maxIter changed (Auto detail changes it with every zoom step) and the bulbs flickered. The
 // multiplier lambda = the product of f'(z_j) over one period is the same at every phase and every maxIter: 0 at a
 // component's nucleus, 1 at its rim, whatever its period or depth. After the orbit loop, a pixel that never escaped
-// steps on from its last z until the orbit comes back to it (the period p, at most HALO_PMAX steps; the cycle has
-// settled by then, so the first return is the period), adding up log |f'| on the way. No return in time (the rim,
-// where the orbit is still settling, a chaotic orbit or a period past HALO_PMAX) counts as |lambda| = 1, the
-// brightest. s.x is |lambda|. The loop itself carries nothing for it, so the cost is one extra period a pixel.
+// steps on from its last z until the orbit comes back to it, adding up log |f'| on the way. A first near-return at
+// step p is only a candidate (an orbit can pass close to itself, e.g. near a repelling fixed point, without being on
+// its cycle, or linger near a repelling fixed point): it counts once the orbit is back again at step 2p and the
+// sum is negative (the cycle attracts), and then |lambda| = exp(half the sum) (the sum over two periods). So the
+// longest period it follows is HALO_PMAX / 2. No confirmed return in time (the rim, where
+// the orbit is still settling, a chaotic orbit or a longer period) counts as |lambda| = 1, the brightest. s.x is
+// |lambda|. The loop itself carries nothing for it, so the cost is two periods a pixel.
 // (Tricorn: |f'| = 2 |z| likewise, its cycle's size; Multibrot^p: p |z|^(p - 1).)
 const int HALO_PMAX = 256;           // the longest period it follows
 const float HALO_CONV = 1e-6;       // |z_(N+p) - z_N|^2 below this: the orbit has come back
@@ -446,11 +449,21 @@ float haloLogDeriv(vec2 z) {
 float haloLambda(vec2 z, vec2 c) {
   vec2 z0 = z;
   float lg = 0.0;
-  for (int j = 0; j < HALO_PMAX; j++) {
+  int jc = 0;                          // the candidate period: the step of the nearest return so far
+  float dc2 = 1.0;                     // its squared distance
+  for (int j = 1; j <= HALO_PMAX; j++) {
     lg += haloLogDeriv(z);
     z = haloMap(z, c);
     vec2 d = z - z0;
-    if (dot(d, d) < HALO_CONV) return lg < 0.0 ? exp(lg) : 1.0;
+    float d2 = dot(d, d);
+    bool near = d2 < HALO_CONV;
+    if (jc > 0 && j == 2 * jc) {
+      if (near && lg < 0.0) return exp(0.5 * lg);
+      jc = 0;
+    }
+    // (a nearer return before the candidate's confirmation takes its place: an orbit that sits near z_maxIter for a few
+    // steps before its true return, round a superattracting point, say, makes a run of near ones)
+    if (near && (jc == 0 || (d2 < dc2 && j < 2 * jc))) { jc = j; dc2 = d2; }
   }
   return 1.0;
 }
@@ -1265,14 +1278,22 @@ vec2 refOrbitAt(int index) {
 float haloLambdaPert(vec2 dz, vec2 dc, int base, int len, int m, vec2 Zm) {
   vec2 z0 = Zm + dz;
   float lg = 0.0;
-  for (int j = 0; j < HALO_PMAX; j++) {
+  int jc = 0;
+  float dc2 = 1.0;
+  for (int j = 1; j <= HALO_PMAX; j++) {
     lg += haloLogDeriv(Zm + dz);
     dz = perturbStep(Zm, dz, dc);
     m++;
     Zm = refOrbitAt(base + m);
     vec2 full = Zm + dz;
     vec2 d = full - z0;
-    if (dot(d, d) < HALO_CONV) return lg < 0.0 ? exp(lg) : 1.0;
+    float d2 = dot(d, d);
+    bool near = d2 < HALO_CONV;
+    if (jc > 0 && j == 2 * jc) {
+      if (near && lg < 0.0) return exp(0.5 * lg);
+      jc = 0;
+    }
+    if (near && (jc == 0 || (d2 < dc2 && j < 2 * jc))) { jc = j; dc2 = d2; }
     if (dot(full, full) < dot(dz, dz) || m >= len - 1) {
       dz = full;
       base = u_critOffset;
