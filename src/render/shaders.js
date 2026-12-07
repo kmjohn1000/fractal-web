@@ -431,6 +431,7 @@ vec2 haloMap(vec2 z, vec2 c) {
     vec2 zc = vec2(z.x, -z.y);
     return cMul(zc, zc) + c;
   }
+  // (Halo is offered on Mandelbrot, its powers and the Tricorn only, so no Ship or Celtic fold here)
 #ifdef FRACTIONAL_POWER
   return cPowReal(z, u_power) + c;
 #else
