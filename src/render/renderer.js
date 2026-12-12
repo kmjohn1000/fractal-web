@@ -3,14 +3,14 @@
 // (fractal-defs.js), deepzoom.js and color-styles.js. It imports nothing from state.js: state.js
 // calls createFractalRenderer(canvas, host) and passes the two live values a frame needs.
 // An ES module: every top-level declaration is exported (test-hooks.js and state.js rely on it).
-import { FTYPE, PHOENIX_P } from "../core/configs.js?v=1.81.2";
-import { Diag } from "../core/diag.js?v=1.81.2";
-import { FRAG_SRC, NEWTON_DEEP_FRAG_SRC, PHOENIX_DEEP_FRAG_SRC, PREVIEW_FRAG_SRC, VERT_SRC, VERT_SRC_300 } from "./shaders.js?v=1.81.2";
-import { apolloCapColor, apolloFrame } from "../fractals/apollonian.js?v=1.81.2";
-import { DIGIT_MAX_CELL_LEVEL, digitBase, digitCellFrame, digitCellLevel, digitColorCycle, digitFractalDepth, digitSubPixelColor, isDigitFractal } from "../fractals/digit-fractals.js?v=1.81.2";
-import { DEEP_ZOOM_THRESHOLD, FIXED_THIRD, PHOENIX_DEEP_SAMPLES, PHOENIX_EXACT_CAP, SAMPLE_OFFSETS, chooseReference, chooseReferenceExact, chooseSineLReference, computeReferenceOrbit, computeReferenceOrbitExact, exactReferencePoint, exactRender, exactRenderEligible, fixedLimbs, newtonDeepEligible, isFractionalPower, newtonOrbitF64, perturbationEligibleType, phoenixDeepEligible, phoenixEscapeF64, phoenixReference, sineLDeepEligible, sineLReferenceOrbit } from "../core/deepzoom.js?v=1.81.2";
-import { EXACT_FROM, EXACT_ONE, exactCenter, exactFracFor, exactValid, toExact } from "../core/view-math.js?v=1.81.2";
-import { HALO_TAIL, colorStyle, colorStyleFor, styleDrawn, trapRangeFor } from "./color-styles.js?v=1.81.2";
+import { FTYPE, PHOENIX_P } from "../core/configs.js?v=1.81.3";
+import { Diag } from "../core/diag.js?v=1.81.3";
+import { FRAG_SRC, NEWTON_DEEP_FRAG_SRC, PHOENIX_DEEP_FRAG_SRC, PREVIEW_FRAG_SRC, VERT_SRC, VERT_SRC_300 } from "./shaders.js?v=1.81.3";
+import { apolloCapColor, apolloFrame } from "../fractals/apollonian.js?v=1.81.3";
+import { DIGIT_MAX_CELL_LEVEL, digitBase, digitCellFrame, digitCellLevel, digitColorCycle, digitFractalDepth, digitSubPixelColor, isDigitFractal } from "../fractals/digit-fractals.js?v=1.81.3";
+import { DEEP_ZOOM_THRESHOLD, FIXED_THIRD, PHOENIX_DEEP_SAMPLES, PHOENIX_EXACT_CAP, SAMPLE_OFFSETS, chooseReference, chooseReferenceExact, chooseSineLReference, computeReferenceOrbit, computeReferenceOrbitExact, exactReferencePoint, exactRender, exactRenderEligible, fixedLimbs, newtonDeepEligible, isFractionalPower, newtonOrbitF64, perturbationEligibleType, phoenixDeepEligible, phoenixEscapeF64, phoenixReference, sineLDeepEligible, sineLReferenceOrbit } from "../core/deepzoom.js?v=1.81.3";
+import { EXACT_FROM, EXACT_ONE, exactCenter, exactFracFor, exactValid, toExact } from "../core/view-math.js?v=1.81.3";
+import { HALO_TAIL, colorStyle, colorStyleFor, styleDrawn, trapRangeFor } from "./color-styles.js?v=1.81.3";
 
 // ---------------------------------------------------------------- interior skip
 // A pixel that never escapes runs to the full iteration count, so an interior-heavy view is the slowest. The refinement passes
@@ -719,6 +719,7 @@ export function createFractalRenderer(canvas, host) {
       const kind = host.isInteracting() ? (liveDiv > 1 ? `live at 1/${liveDiv} size` : "live") : sampleIndex === 0 ? "first pass" : "refine pass";
       Diag.pass(gl, `${where} ${path || "float32"} ${styleDrawn(colorStyle.style, state)}, ${kind}`, performance.now() - t0);
     }
+    if (Diag.framesOn) Diag.frame(host.isInteracting() ? "live" : "pass", canvas.id === "mainCanvas" ? host.currentName() : "Julia pane");
     return path;
   }
 
@@ -1019,6 +1020,7 @@ export function createFractalRenderer(canvas, host) {
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.disable(gl.BLEND);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
+    if (Diag.framesOn) Diag.frame("preview", canvas.id === "mainCanvas" ? host.currentName() : "Julia pane");
   }
 
   return {

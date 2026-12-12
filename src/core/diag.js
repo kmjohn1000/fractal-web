@@ -14,6 +14,8 @@
 //     ms from submit until a fence signals. The fence is polled with
 //     setTimeout, so it reads up to ~4 ms late, and a pass queued behind
 //     another includes the wait.
+//   - frame timing (while on, and in a Debug app build): one "[frames]" line
+//     per busy stretch, in the console and the report (frame() below)
 // An ES module: every top-level declaration is exported (test-hooks.js and the importing files rely on it).
 export const Diag = (() => {
   const KEY = "fractalAtlas.diag";
@@ -130,6 +132,54 @@ export const Diag = (() => {
     if (!timer) timer = setTimeout(poll, 0);
   }
 
+  // Frame timing, for checking on the phone whether a change stutters. On while
+  // diagnostics are on, and in a Debug app build (setFrameLog, from
+  // Platform.debugConsole), whose console the Mac's `phone logs` captures.
+  // renderer.js calls frame() after every WebGL draw. The first draw of a busy
+  // stretch (a gesture, a flight, the sharpening passes after them) starts a
+  // requestAnimationFrame loop that records the gap between frames; once
+  // FRAME_IDLE_MS pass with no draw, one "[frames]" line sums up the stretch in
+  // the console and in the report. A long frame is one over 1.5x the stretch's
+  // median gap, i.e. a missed refresh at 60 or 120 Hz. Nothing runs while off.
+  const FRAME_IDLE_MS = 750;
+  const FRAME_RUNS = 12;
+  let frameLog = false;
+  const frameRuns = []; // summary lines, newest last
+  let run = null; // { t0, lastTs, gaps, endGap, lastDraw, draws: {kind: n}, what }
+
+  function frame(kind, what) {
+    if (!enabled && !frameLog) return;
+    const now = performance.now();
+    if (!run) {
+      run = { t0: now, lastTs: 0, gaps: [], endGap: 0, lastDraw: now, draws: {}, what };
+      requestAnimationFrame(frameTick);
+    }
+    run.draws[kind] = (run.draws[kind] || 0) + 1;
+    run.lastDraw = now;
+    run.endGap = run.gaps.length; // the next frame shows this draw
+  }
+
+  function frameTick(ts) {
+    if (run.lastTs) run.gaps.push(ts - run.lastTs);
+    run.lastTs = ts;
+    if (performance.now() - run.lastDraw < FRAME_IDLE_MS) { requestAnimationFrame(frameTick); return; }
+    const r = run;
+    run = null;
+    // Drop the idle tail: keep the gaps up to the frame that showed the last draw.
+    const gaps = r.gaps.slice(0, r.endGap + 1);
+    if (gaps.length < 3) return; // a single redraw says nothing about smoothness
+    const median = quantile(gaps, 0.5);
+    const longMs = 1.5 * median;
+    const total = gaps.reduce((a, b) => a + b, 0);
+    const draws = Object.entries(r.draws).map(([k, n]) => `${n} ${k}`).join(", ");
+    const line = `[frames] ${r.what}: ${(total / 1000).toFixed(2)} s, ${gaps.length} frames (${draws}); `
+      + `ms median ${median.toFixed(1)}, p90 ${quantile(gaps, 0.9).toFixed(1)}, max ${Math.max(...gaps).toFixed(1)}; `
+      + `long (>${longMs.toFixed(0)} ms) ${gaps.filter((g) => g > longMs).length}, over 50 ms ${gaps.filter((g) => g > 50).length}`;
+    frameRuns.push(line);
+    if (frameRuns.length > FRAME_RUNS) frameRuns.shift();
+    console.log(line);
+  }
+
   const link = (label, ms) => push(links, [label, ms]);
   const event = (text) => push(events, [performance.now() / 1000, text]);
   const watch = (name, gl, canvas) => {
@@ -185,6 +235,8 @@ export const Diag = (() => {
       out.push(`  ${label}: ${s.n}, GPU ${f1(quantile(s.gpu, 0.5))} / ${f1(quantile(s.gpu, 0.9))} / ${f1(Math.max(...s.gpu))}, `
         + `JS ${f1(quantile(s.js, 0.5))} / ${f1(Math.max(...s.js))}`);
     }
+    out.push("", `Frames, last ${FRAME_RUNS} busy stretches (gaps between frames; see frame()):`);
+    out.push(...(frameRuns.length ? frameRuns.map((l) => `  ${l.replace("[frames] ", "")}`) : ["  none yet"]));
     if (events.length) out.push("", "Events:", ...events.map(([t, text]) => `  ${t.toFixed(1)} s: ${text}`));
     // Last, so the long list doesn't push the timings off the screen.
     const gl = contexts[0] && contexts[0][1];
@@ -264,6 +316,6 @@ export const Diag = (() => {
 
   if (enabled) showUi();
 
-  return { pass, link, event, watch, fromLink, get passesOverride() { return passesOverride; }, get interiorSkip() { return !interiorOff; }, setInteriorSkip, setCopy(fn) { copyFn = fn; },
+  return { pass, link, event, watch, fromLink, frame, get framesOn() { return enabled || frameLog; }, setFrameLog(on) { frameLog = !!on; }, get passesOverride() { return passesOverride; }, get interiorSkip() { return !interiorOff; }, setInteriorSkip, setCopy(fn) { copyFn = fn; },
     setShare(fn) { shareFn = fn; if (shareBtn) shareBtn.hidden = !fn; }, get enabled() { return enabled; } };
 })();

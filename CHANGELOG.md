@@ -2,6 +2,9 @@
 
 Newest version at the top. See CLAUDE.md for when and how to bump.
 
+## 1.81.3 — 2026-12-12
+- Added: frame timing in the diagnostics report (`#diag`): for each zoom, pan or flight, how long frames took and how many ran long. A development build of the app also writes it to its console.
+
 ## 1.81.2 — 2026-12-12
 - Fixed: the Halo style no longer flickers inside the Mandelbrot set's bulbs while you zoom; their glow is now steady from one frame to the next.
 - Changed: Halo's bulbs now glow brightest at their rims and fade to a dark center, the same way in every bulb and in deep minibrots.

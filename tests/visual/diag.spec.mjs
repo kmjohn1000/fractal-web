@@ -82,6 +82,51 @@ test("#diag=0 turns it off again and removes the button", async ({ page }) => {
   expect(await page.evaluate(() => Diag.enabled)).toBe(false);
 });
 
+// A one-finger drag across the main canvas, one move a frame (synthetic pointer
+// events, as corner-rules.spec does: mobile WebKit has no mouse wheel).
+async function drag(page) {
+  await page.evaluate(async () => {
+    HTMLElement.prototype.setPointerCapture = () => {}; // a synthetic pointer can't be captured
+    const canvas = document.getElementById("mainCanvas");
+    const r = canvas.getBoundingClientRect();
+    const x0 = r.left + r.width / 2, y0 = r.top + r.height / 2;
+    const fire = (type, x, y) => canvas.dispatchEvent(new PointerEvent(type, { pointerId: 7, clientX: x, clientY: y, bubbles: true, pointerType: "touch", isPrimary: true }));
+    const frame = () => new Promise((res) => requestAnimationFrame(res));
+    fire("pointerdown", x0, y0);
+    for (let i = 1; i <= 20; i++) { await frame(); fire("pointermove", x0 + i * 4, y0 + i * 2); }
+    fire("pointerup", x0 + 80, y0 + 40);
+  });
+}
+const FRAMES_LINE = /^\[frames\] Mandelbrot: [\d.]+ s, \d+ frames \(.*\); ms median [\d.]+, p90 [\d.]+, max [\d.]+; long \(>\d+ ms\) \d+, over 50 ms \d+$/;
+
+test("#diag times the frames of a drag: one [frames] line in the console and the report", async ({ page }) => {
+  const lines = [];
+  page.on("console", (m) => { if (m.text().startsWith("[frames]")) lines.push(m.text()); });
+  await load(page, { hash: "#diag" });
+  lines.length = 0; // the first draws at load are their own stretch
+  await drag(page);
+  await expect.poll(() => lines.length, { timeout: 10_000 }).toBeGreaterThan(0);
+  expect(lines.at(-1)).toMatch(FRAMES_LINE);
+  await pill(page).click();
+  await expect(page.locator("pre")).toContainText("Frames, last 12 busy stretches");
+  expect(await page.locator("pre").innerText()).toContain(lines.at(-1).replace("[frames] ", ""));
+});
+
+test("off by default: no frame timing until setFrameLog (a Debug app build) turns it on", async ({ page }) => {
+  const lines = [];
+  page.on("console", (m) => { if (m.text().startsWith("[frames]")) lines.push(m.text()); });
+  await load(page);
+  expect(await page.evaluate(() => Diag.framesOn)).toBe(false);
+  await drag(page);
+  await page.waitForTimeout(1500); // longer than the idle wait that ends a stretch
+  expect(lines).toEqual([]);
+  await page.evaluate(() => Diag.setFrameLog(true));
+  await drag(page);
+  await expect.poll(() => lines.length, { timeout: 10_000 }).toBeGreaterThan(0);
+  expect(lines.at(-1)).toMatch(FRAMES_LINE);
+  await expect(pill(page)).toHaveCount(0); // the console only: no button
+});
+
 test("Turn off removes the button, and share links never carry the flag", async ({ page }) => {
   await load(page, { hash: "#diag" });
   expect(await page.evaluate(() => buildShareUrl())).not.toContain("diag");

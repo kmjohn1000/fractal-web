@@ -227,6 +227,10 @@ export const Platform = (() => {
 
   return {
     isNative,
+    // A Debug app build: Capacitor's injected bridge prints the JS console to
+    // the app's stdout (loggingBehavior "debug"), which `phone logs` on the
+    // Mac captures. Off on the web and in App Store builds.
+    debugConsole: isNative && window.Capacitor.isLoggingEnabled === true,
     shareBaseUrl,
     hideLaunchScreen,
     onOpenUrl,
