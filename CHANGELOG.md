@@ -2,8 +2,8 @@
 
 Newest version at the top. See CLAUDE.md for when and how to bump.
 
-## Unreleased
-- Fixed: the Halo style no longer flickers inside the Mandelbrot set's bulbs while you zoom or in ambient mode; their glow is now steady from one frame to the next.
+## 1.81.2 — 2026-12-12
+- Fixed: the Halo style no longer flickers inside the Mandelbrot set's bulbs while you zoom; their glow is now steady from one frame to the next.
 - Changed: Halo's bulbs now glow brightest at their rims and fade to a dark center, the same way in every bulb and in deep minibrots.
 - Fixed: the Airplane Minibrot place now shows the whole shape on a portrait phone; its left bulb and antenna used to be cut off.
 
