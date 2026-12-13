@@ -2,6 +2,9 @@
 
 Newest version at the top. See CLAUDE.md for when and how to bump.
 
+## 1.81.5 — 2026-12-12
+- Added: the diagnostics' frame timing names what was drawn in any frame that took over 100 ms, and any shader set up during it.
+
 ## 1.81.4 — 2026-12-12
 - Changed: the diagnostics' frame timing gives each gesture its own line, even when the next one starts before the picture has finished sharpening.
 

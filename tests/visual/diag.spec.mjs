@@ -127,6 +127,34 @@ test("gestures one after another, with no pause between them, get a [frames] lin
   for (const l of lines) expect(l).toMatch(/\(\d+ live/);
 });
 
+test("a frame over 100 ms gets a [hitch] line saying what was drawn in it", async ({ page }) => {
+  const hitches = [];
+  page.on("console", (m) => { if (m.text().startsWith("[hitch]")) hitches.push(m.text()); });
+  await load(page, { hash: "#diag" });
+  await page.waitForTimeout(1500);
+  hitches.length = 0;
+  // A drag whose 10th move is followed by 150 ms of blocked main thread.
+  await page.evaluate(async () => {
+    HTMLElement.prototype.setPointerCapture = () => {};
+    const canvas = document.getElementById("mainCanvas");
+    const r = canvas.getBoundingClientRect();
+    const x0 = r.left + r.width / 2, y0 = r.top + r.height / 2;
+    const fire = (type, x, y) => canvas.dispatchEvent(new PointerEvent(type, { pointerId: 7, clientX: x, clientY: y, bubbles: true, pointerType: "touch", isPrimary: true }));
+    const frame = () => new Promise((res) => requestAnimationFrame(res));
+    fire("pointerdown", x0, y0);
+    for (let i = 1; i <= 20; i++) {
+      await frame();
+      fire("pointermove", x0 + i * 4, y0 + i * 2);
+      if (i === 10) { const t = performance.now(); while (performance.now() - t < 150) { /* block */ } }
+    }
+    fire("pointerup", x0 + 80, y0 + 40);
+  });
+  await expect.poll(() => hitches.length, { timeout: 10_000 }).toBeGreaterThan(0);
+  expect(hitches[0]).toMatch(/^\[hitch\] Mandelbrot: \d+ ms frame; drawn in it: .+ \(JS in draws \d+ ms\)/);
+  await pill(page).click();
+  await expect(page.locator("pre")).toContainText("hitch: Mandelbrot:");
+});
+
 test("off by default: no frame timing until setFrameLog (a Debug app build) turns it on", async ({ page }) => {
   const lines = [];
   page.on("console", (m) => { if (m.text().startsWith("[frames]")) lines.push(m.text()); });

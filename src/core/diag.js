@@ -143,31 +143,53 @@ export const Diag = (() => {
   // click) also ends the stretch, so gestures made one after another, with the
   // sharpening passes still drawing in between, get a line each. A long frame
   // is one over 1.5x the stretch's median gap, i.e. a missed refresh at 60 or
-  // 120 Hz. Nothing runs while off.
+  // 120 Hz. The first gap runs from the start of the stretch's first draw, so a
+  // gesture whose first draw compiles a shader shows it. A frame over HITCH_MS
+  // also gets a "[hitch]" line: what was drawn in it (kind, path, JS ms of each
+  // draw call) and any shader link or event in that time, to tell main-thread
+  // work in a draw from GPU or browser time. Nothing runs while off.
   const FRAME_IDLE_MS = 750;
   const FRAME_RUNS = 12;
+  const HITCH_MS = 100;
   let frameLog = false;
   const frameRuns = []; // summary lines, newest last
-  let run = null; // { lastTs, gaps, endGap, lastDraw, draws: {kind: n}, what }
+  let run = null; // { lastTs, gaps, endGap, lastDraw, draws: {kind: n}, what, tick: [], tickJs }
 
-  function frame(kind, what) {
+  // js: the draw call's main-thread ms; path: its drawing path (float32, perturbation...), for [hitch] lines.
+  function frame(kind, what, js = 0, path = "") {
     if (!enabled && !frameLog) return;
     const now = performance.now();
     if (!run) {
-      const r = run = { lastTs: 0, gaps: [], endGap: 0, lastDraw: now, draws: {}, what };
+      const r = run = { lastTs: now - js, gaps: [], endGap: 0, lastDraw: now, draws: {}, what, tick: [], tickJs: 0 };
       requestAnimationFrame((ts) => frameTick(r, ts));
     }
     run.draws[kind] = (run.draws[kind] || 0) + 1;
     run.lastDraw = now;
     run.endGap = run.gaps.length; // the next frame shows this draw
+    if (run.tick.length < 8) run.tick.push(`${kind}${path ? ` ${path}` : ""} ${js.toFixed(0)} ms JS`);
+    run.tickJs += js;
   }
 
   function frameTick(r, ts) {
     if (r !== run) return; // ended early by a touch
-    if (r.lastTs) r.gaps.push(ts - r.lastTs);
+    const gap = ts - r.lastTs;
+    r.gaps.push(gap);
+    if (gap > HITCH_MS) hitch(r, gap, r.lastTs);
     r.lastTs = ts;
+    r.tick = []; r.tickJs = 0;
     if (performance.now() - r.lastDraw < FRAME_IDLE_MS) { requestAnimationFrame((t) => frameTick(r, t)); return; }
     endRun();
+  }
+
+  // The draws in r.tick ran during this gap (since the last frame); links and events carry their own times.
+  function hitch(r, gap, from) {
+    const linked = links.filter((l) => l[2] >= from).map(([label, ms]) => `${label} ${ms.toFixed(0)} ms`);
+    const evs = events.filter(([t, text]) => t * 1000 >= from && !text.startsWith("hitch:")).map(([, text]) => text);
+    const line = `[hitch] ${r.what}: ${gap.toFixed(0)} ms frame; drawn in it: ${r.tick.join(", ") || "nothing"} `
+      + `(JS in draws ${r.tickJs.toFixed(0)} ms)${linked.length ? `; shader links: ${linked.join(", ")}` : ""}`
+      + `${evs.length ? `; events: ${evs.join(", ")}` : ""}`;
+    console.log(line);
+    event(line.replace("[hitch] ", "hitch: "));
   }
 
   // Capture phase on window, so it runs before the app's own handlers draw anything for the new gesture.
@@ -192,7 +214,7 @@ export const Diag = (() => {
     console.log(line);
   }
 
-  const link = (label, ms) => push(links, [label, ms]);
+  const link = (label, ms) => push(links, [label, ms, performance.now()]); // [label, ms, when] (when: for [hitch] lines)
   const event = (text) => push(events, [performance.now() / 1000, text]);
   const watch = (name, gl, canvas) => {
     contexts.push([name, gl, canvas]);
