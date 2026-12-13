@@ -5,7 +5,7 @@
 //   3. Every name a test or script lists in a /* global */ comment resolves: it is a top-level
 //      name in an app file, a browser, Node or built-in global, or defined by that file itself.
 //      (Names used only inside page.evaluate template strings can't be checked; a spec run does.)
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import * as espree from "espree";
 import globals from "globals";
@@ -75,10 +75,12 @@ const files = [];
     else if (/\.(mjs|js)$/.test(e.name)) files.push(p);
   }
 })("tests");
+// A folder under scripts/ that is a git repository of its own (it holds a .git) is someone's local work that this repo
+// doesn't track and the app never loads, which may lean on test hooks from another branch: it isn't checked.
 (function walk(dir) {
   for (const e of readdirSync(join(root, dir), { withFileTypes: true })) {
     const p = join(dir, e.name);
-    if (e.isDirectory()) walk(p); else if (/\.mjs$/.test(e.name)) files.push(p);
+    if (e.isDirectory()) { if (!existsSync(join(root, p, ".git"))) walk(p); } else if (/\.mjs$/.test(e.name)) files.push(p);
   }
 })("scripts");
 for (const file of files) {
