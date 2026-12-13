@@ -10,17 +10,17 @@
 // which is what lets test-hooks.js expose them (the places spec and scripts/render_place_thumbs.mjs
 // read placeId); see scripts/check-test-globals.mjs.
 
-import { FRACTAL_CONFIGS, fractalLabel, slugify } from "../core/configs.js?v=1.81.3";
-import { EXTRA_MODES, PICKER_LAYOUT, viewFromBounds } from "../fractals/fractal-defs.js?v=1.81.3";
-import { TELEPORT_DESTINATIONS } from "../fractals/places.js?v=1.81.3";
-import { SEASON_PLACES } from "../fractals/tree-seasons.js?v=1.81.3";
-import { flyToSeasonsPlace } from "./tree-seasons-player.js?v=1.81.3";
-import { currentName, dualActive, els, mainCanvasAspect, mode } from "../core/state.js?v=1.81.3";
-import { capitalize, zoomPhrase } from "./hud-format.js?v=1.81.3";
-import { exitDual, selectFractal } from "./modes.js?v=1.81.3";
-import { prefersReducedMotion, showHud } from "./compass-ui.js?v=1.81.3";
-import { flyToPlace } from "./teleport.js?v=1.81.3";
-import { colorSheetEl, sheetCloseButton } from "./color-sheet.js?v=1.81.3";
+import { FRACTAL_CONFIGS, fractalLabel, slugify } from "../core/configs.js?v=1.81.4";
+import { EXTRA_MODES, PICKER_LAYOUT, viewFromBounds } from "../fractals/fractal-defs.js?v=1.81.4";
+import { TELEPORT_DESTINATIONS } from "../fractals/places.js?v=1.81.4";
+import { SEASON_PLACES } from "../fractals/tree-seasons.js?v=1.81.4";
+import { flyToSeasonsPlace } from "./tree-seasons-player.js?v=1.81.4";
+import { currentName, dualActive, els, mainCanvasAspect, mode } from "../core/state.js?v=1.81.4";
+import { capitalize, zoomPhrase } from "./hud-format.js?v=1.81.4";
+import { exitDual, selectFractal } from "./modes.js?v=1.81.4";
+import { prefersReducedMotion, showHud } from "./compass-ui.js?v=1.81.4";
+import { flyToPlace } from "./teleport.js?v=1.81.4";
+import { colorSheetEl, sheetCloseButton } from "./color-sheet.js?v=1.81.4";
 
 // ---------------------------------------------------------------- places sheet
 

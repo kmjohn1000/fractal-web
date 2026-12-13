@@ -112,6 +112,21 @@ test("#diag times the frames of a drag: one [frames] line in the console and the
   expect(await page.locator("pre").innerText()).toContain(lines.at(-1).replace("[frames] ", ""));
 });
 
+test("gestures one after another, with no pause between them, get a [frames] line each", async ({ page }) => {
+  const lines = [];
+  page.on("console", (m) => { if (m.text().startsWith("[frames]")) lines.push(m.text()); });
+  await load(page, { hash: "#diag" });
+  await page.waitForTimeout(1500); // let the load's own sharpening stretch end, or the first touch would end it early
+  lines.length = 0;
+  await drag(page);
+  await drag(page); // its first finger down ends the first drag's stretch, sharpening passes and all
+  await expect.poll(() => lines.length, { timeout: 10_000 }).toBe(2);
+  await page.waitForTimeout(1500);
+  expect(lines).toHaveLength(2);
+  for (const l of lines) expect(l).toMatch(FRAMES_LINE);
+  for (const l of lines) expect(l).toMatch(/\(\d+ live/);
+});
+
 test("off by default: no frame timing until setFrameLog (a Debug app build) turns it on", async ({ page }) => {
   const lines = [];
   page.on("console", (m) => { if (m.text().startsWith("[frames]")) lines.push(m.text()); });

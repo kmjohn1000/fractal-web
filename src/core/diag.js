@@ -139,30 +139,42 @@ export const Diag = (() => {
   // stretch (a gesture, a flight, the sharpening passes after them) starts a
   // requestAnimationFrame loop that records the gap between frames; once
   // FRAME_IDLE_MS pass with no draw, one "[frames]" line sums up the stretch in
-  // the console and in the report. A long frame is one over 1.5x the stretch's
-  // median gap, i.e. a missed refresh at 60 or 120 Hz. Nothing runs while off.
+  // the console and in the report. A new touch (the first finger down, or a
+  // click) also ends the stretch, so gestures made one after another, with the
+  // sharpening passes still drawing in between, get a line each. A long frame
+  // is one over 1.5x the stretch's median gap, i.e. a missed refresh at 60 or
+  // 120 Hz. Nothing runs while off.
   const FRAME_IDLE_MS = 750;
   const FRAME_RUNS = 12;
   let frameLog = false;
   const frameRuns = []; // summary lines, newest last
-  let run = null; // { t0, lastTs, gaps, endGap, lastDraw, draws: {kind: n}, what }
+  let run = null; // { lastTs, gaps, endGap, lastDraw, draws: {kind: n}, what }
 
   function frame(kind, what) {
     if (!enabled && !frameLog) return;
     const now = performance.now();
     if (!run) {
-      run = { t0: now, lastTs: 0, gaps: [], endGap: 0, lastDraw: now, draws: {}, what };
-      requestAnimationFrame(frameTick);
+      const r = run = { lastTs: 0, gaps: [], endGap: 0, lastDraw: now, draws: {}, what };
+      requestAnimationFrame((ts) => frameTick(r, ts));
     }
     run.draws[kind] = (run.draws[kind] || 0) + 1;
     run.lastDraw = now;
     run.endGap = run.gaps.length; // the next frame shows this draw
   }
 
-  function frameTick(ts) {
-    if (run.lastTs) run.gaps.push(ts - run.lastTs);
-    run.lastTs = ts;
-    if (performance.now() - run.lastDraw < FRAME_IDLE_MS) { requestAnimationFrame(frameTick); return; }
+  function frameTick(r, ts) {
+    if (r !== run) return; // ended early by a touch
+    if (r.lastTs) r.gaps.push(ts - r.lastTs);
+    r.lastTs = ts;
+    if (performance.now() - r.lastDraw < FRAME_IDLE_MS) { requestAnimationFrame((t) => frameTick(r, t)); return; }
+    endRun();
+  }
+
+  // Capture phase on window, so it runs before the app's own handlers draw anything for the new gesture.
+  // isPrimary: a pinch's second finger is not a new gesture.
+  window.addEventListener("pointerdown", (e) => { if (run && e.isPrimary) endRun(); }, { capture: true, passive: true });
+
+  function endRun() {
     const r = run;
     run = null;
     // Drop the idle tail: keep the gaps up to the frame that showed the last draw.
