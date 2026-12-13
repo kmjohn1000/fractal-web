@@ -4,14 +4,14 @@
 // scripts (cancelTeleport, glideMainTo, ...) only inside function bodies.
 // An ES module: every top-level declaration is exported (test-hooks.js and app.js rely on it) and
 // the other converted files' names are imported, with the same ?v= query everywhere (npm run stamp).
-import { applyAutoIter, dualActive, els, isInteracting, juliaRenderer, juliaState, mainRenderer, mainState, pushHistory, setActivePane } from "../core/state.js?v=1.81.5";
-import { limitScale } from "../core/deepzoom.js?v=1.81.5";
-import { cancelSettle, markInteracting } from "../core/state-colors.js?v=1.81.5";
-import { renderAll, requestRender } from "../render/render-layout.js?v=1.81.5";
-import { Platform } from "../core/platform.js?v=1.81.5";
-import { EXACT_FROM, centerForAnchor, crossedUpright, exactValid, moveCenter, normalizeAngle, screenToComplex, startsNewTouchSequence, dropUnmatchedTouches, onPageHidden } from "../core/view-math.js?v=1.81.5";
-import { cancelTeleport, glideMainTo } from "./teleport.js?v=1.81.5";
-import { colorSheetTapJustClosed } from "./color-sheet.js?v=1.81.5";
+import { applyAutoIter, dualActive, els, isInteracting, juliaRenderer, juliaState, mainRenderer, mainState, pushHistory, setActivePane } from "../core/state.js?v=1.81.6";
+import { limitScale } from "../core/deepzoom.js?v=1.81.6";
+import { cancelSettle, markInteracting } from "../core/state-colors.js?v=1.81.6";
+import { renderAll, requestRender } from "../render/render-layout.js?v=1.81.6";
+import { Platform } from "../core/platform.js?v=1.81.6";
+import { EXACT_FROM, centerForAnchor, crossedUpright, exactValid, moveCenter, normalizeAngle, screenToComplex, startsNewTouchSequence, dropUnmatchedTouches, onPageHidden } from "../core/view-math.js?v=1.81.6";
+import { cancelTeleport, glideMainTo } from "./teleport.js?v=1.81.6";
+import { colorSheetTapJustClosed } from "./color-sheet.js?v=1.81.6";
 
 // ---------------------------------------------------------------- box zoom
 

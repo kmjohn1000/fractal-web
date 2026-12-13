@@ -6,7 +6,7 @@
 import { test, expect } from "@playwright/test";
 
 /* global colorStyle, setColorStyle, COLORMAPS, colormapIndex, setColormapIndex, updateLUT, applyShareLink, buildShareHash,
-   parseShareHash, mainState, enterDual, exitDual, dualActive, lookSpriteImage, styleBlocked, COLOR_STYLES, colorStyleFor, prepareColorSheet */
+   parseShareHash, mainState, enterDual, exitDual, dualActive, lookSpriteImage, styleBlocked, COLOR_STYLES, colorStyleFor, prepareColorSheet, refineGeneration */
 
 const DRIVER = new URL("../driver.js", import.meta.url).pathname;
 // The Look that is checked (both tabs are in the page at once, so queries have to say which group).
@@ -86,6 +86,25 @@ test.describe("the Color sheet", () => {
     await expect(page.locator(LOOK_CHECKED)).toHaveText("Orbs");
     await page.locator('#colorSheet [data-key="look-edge-glow"]').click();
     expect(await page.evaluate(() => ({ style: colorStyle.style, palette: COLORMAPS[colormapIndex].name }))).toEqual({ style: "glow", palette: "Inferno" });
+  });
+
+  test("tapping the Look already on screen doesn't start the picture over; another Look does", async ({ page }) => {
+    await page.locator("#colormapBtn").click();
+    await page.locator('#colorSheet [data-key="look-orbs"]').click();
+    await settle(page);
+    const gen = await page.evaluate(() => refineGeneration);
+    await page.locator('#colorSheet [data-key="look-orbs"]').click();
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => refineGeneration)).toBe(gen);
+    await expect(page.locator(LOOK_CHECKED)).toHaveText("Orbs");
+    // Default, already on screen with the fractal's own palette, is the same: nothing redraws.
+    await page.locator('#colorSheet [data-key="look-default"]').click();
+    await settle(page);
+    const gen2 = await page.evaluate(() => refineGeneration);
+    expect(gen2).toBeGreaterThan(gen);
+    await page.locator('#colorSheet [data-key="look-default"]').click();
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => refineGeneration)).toBe(gen2);
   });
 
   test("touching a control makes it Custom, and the sheet opens on Custom after that", async ({ page }) => {

@@ -2,6 +2,9 @@
 
 Newest version at the top. See CLAUDE.md for when and how to bump.
 
+## 1.81.6 — 2026-12-12
+- Fixed: tapping the Look that's already on screen no longer starts the picture over; only a different Look redraws it.
+
 ## 1.81.5 — 2026-12-12
 - Added: the diagnostics' frame timing names what was drawn in any frame that took over 100 ms, and any shader set up during it.
 

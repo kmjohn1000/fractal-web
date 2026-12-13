@@ -3,16 +3,16 @@
 // colormap-picker.js (cmGradient). app.js's init schedules prepareColorSheet and fitColorSegment.
 // An ES module: every top-level declaration is exported (test-hooks.js and app.js rely on it) and
 // the other converted files' names are imported, with the same ?v= query everywhere (npm run stamp).
-import { COLORMAPS, SOLID_COLORS, SOLID_COLOR_ORDER, solidCss } from "../render/colormaps.js?v=1.81.5";
-import { FRACTAL_CONFIGS, fractalLabel } from "../core/configs.js?v=1.81.5";
-import { COLOR_BANDS_RANGE, COLOR_STYLES, ESCAPE_TIME_TYPES, colorStyle, styleBlocked, styleDrawn } from "../render/color-styles.js?v=1.81.5";
-import { currentName, els, isInteracting, juliaRenderer, mainRenderer, mainState, mode, vectorColors } from "../core/state.js?v=1.81.5";
-import { colormapDefaultIndex, colormapIndex, pickColormap, releaseColormapPick, setColorStyle } from "../core/state-colors.js?v=1.81.5";
-import { zoomPhrase } from "./hud-format.js?v=1.81.5";
-import { requestRender } from "../render/render-layout.js?v=1.81.5";
-import { fernNav, fitVectorView } from "./vector-interaction.js?v=1.81.5";
-import { syncSliderFill } from "./compass-ui.js?v=1.81.5";
-import { cmGradient, updateColorSwatches } from "./colormap-picker.js?v=1.81.5";
+import { COLORMAPS, SOLID_COLORS, SOLID_COLOR_ORDER, solidCss } from "../render/colormaps.js?v=1.81.6";
+import { FRACTAL_CONFIGS, fractalLabel } from "../core/configs.js?v=1.81.6";
+import { COLOR_BANDS_RANGE, COLOR_STYLES, ESCAPE_TIME_TYPES, colorStyle, styleBlocked, styleDrawn } from "../render/color-styles.js?v=1.81.6";
+import { currentName, els, isInteracting, juliaRenderer, mainRenderer, mainState, mode, vectorColors } from "../core/state.js?v=1.81.6";
+import { colormapDefaultIndex, colormapIndex, pickColormap, releaseColormapPick, setColormapPicked, setColorStyle } from "../core/state-colors.js?v=1.81.6";
+import { zoomPhrase } from "./hud-format.js?v=1.81.6";
+import { requestRender } from "../render/render-layout.js?v=1.81.6";
+import { fernNav, fitVectorView } from "./vector-interaction.js?v=1.81.6";
+import { syncSliderFill } from "./compass-ui.js?v=1.81.6";
+import { cmGradient, updateColorSwatches } from "./colormap-picker.js?v=1.81.6";
 
 // ---------------------------------------------------------------- color sheet
 
@@ -69,7 +69,14 @@ export function currentLookId() {
 // The Default Look (and so Reset) goes back to how the fractal starts,
 // palette included, and lets the next fractal open in its own again; any
 // other Look is a pick of its palette, which then holds for every fractal.
+// The Look already on screen draws nothing new (user, 2026-12-12: tapping it again must not start the picture over), so
+// only the palette pick is kept in step. The style chosen must be the Look's own, not one drawn as it (on Phoenix a Cross
+// choice draws Smooth); Default counts only with the fractal's own palette, as releasing the pick would otherwise change it.
 export function applyLook(look) {
+  if (look.id === currentLookId() && colorStyle.style === look.style && (look.id !== "default" || colormapIndex === colormapDefaultIndex)) {
+    setColormapPicked(look.id !== "default");
+    return;
+  }
   if (look.id === "default") releaseColormapPick();
   else pickColormap(COLORMAPS.findIndex((c) => c.name === look.palette));
   setColorStyle({ style: look.style, density: 1, offset: 0 });
