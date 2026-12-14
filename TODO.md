@@ -159,6 +159,24 @@ privacy-label change.
 Help people find beautiful places, and give them more ways to see them.
 Buffalo/Lambda first (quick win; Celtic is done, 1.16.0); distance estimation before zoom-to-minibrot.
 
+- [ ] **Translate the app's interface, Spanish first** (idea 2026-12-14; not
+      approved, not started; see STRATEGY.md "Localization"). One build holds
+      every language and picks one at launch from the device language (the
+      website from the browser's), English as the fallback.
+      1. Move every visible string (`index.html` labels and screen-reader
+         names, sheet titles, info card, tour, share menu, messages; fractal
+         and group names) into one table per language.
+      2. Rewrite the sentences built from pieces in code (info card depth
+         line, "Custom: …" Look names, about 20 places) as whole templates
+         with plural rules, so other word orders work.
+      3. List the languages in `ios/App/App/Info.plist`
+         (`CFBundleLocalizations`) only for languages that are really
+         translated.
+      4. Check layout with long words (toolbar, Looks grid, sheets) and add a
+         small set of screenshot specs per language.
+      Open: translate the 162 place names or leave them English at first;
+      do it on 1.x or on v2. Share-link ids (`f=`) don't change.
+
 - [ ] **Lit styles on Newton and Nova** (idea 2026-11-30, from a picture the
       user shared: a Nova-style zoom with satin shading, chains of beads along
       the basin edges, lavender, copper and steel). Newton and Nova keep their
