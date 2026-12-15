@@ -160,7 +160,10 @@ Help people find beautiful places, and give them more ways to see them.
 Buffalo/Lambda first (quick win; Celtic is done, 1.16.0); distance estimation before zoom-to-minibrot.
 
 - [ ] **Translate the app's interface, Spanish first** (idea 2026-12-14; not
-      approved, not started; see STRATEGY.md "Localization"). One build holds
+      approved. Spanish and French builds exist on the private 2.0 branches
+      `v2-pro-es` and `v2-pro-fr` (the French one merged into `v2-pro`), not on
+      main, and are not checked on a phone or the simulator; see STRATEGY.md
+      "Localization"). One build holds
       every language and picks one at launch from the device language (the
       website from the browser's), English as the fallback.
       1. Move every visible string (`index.html` labels and screen-reader
