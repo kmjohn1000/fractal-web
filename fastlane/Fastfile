@@ -90,6 +90,25 @@ platform :ios do
     UI.important("#{Dir['previews/*/*.mp4'].size} preview videos staged for #{Dir['previews/*'].size} locales.")
     UI.important("This REPLACES the existing App Previews of those locales on the editable version.")
     UI.user_error!("Cancelled") unless UI.confirm("Replace the App Previews on version #{options[:version]}?")
+    # deliver sets each video's poster frame as soon as the video has a URL, but App Store Connect refuses that
+    # ("Asset Not in Complete state") until its processing finishes, which takes minutes for these files. Retry
+    # that one step, every 20 s for up to 15 minutes, instead of giving up (it failed all uploads on 2026-12-17).
+    unless Spaceship::ConnectAPI::AppPreview.method_defined?(:update_without_retry)
+      Spaceship::ConnectAPI::AppPreview.class_eval do
+        alias_method :update_without_retry, :update
+        def update(**kwargs)
+          tries = 0
+          begin
+            update_without_retry(**kwargs)
+          rescue Spaceship::UnexpectedResponse => e
+            raise unless e.message.include?("Complete state") && (tries += 1) <= 45
+            UI.message("Preview still processing on App Store Connect; waiting 20 s (#{tries}/45)...")
+            sleep(20)
+            retry
+          end
+        end
+      end
+    end
     upload_to_app_store(
       api_key: asc_key,
       app_version: options[:version],
