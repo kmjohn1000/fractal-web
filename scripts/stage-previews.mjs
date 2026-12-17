@@ -33,7 +33,8 @@ const files = names.map((n, i) => {
   if (get("width") !== "886" || get("height") !== "1920") problems.push(`${n}: ${get("width")}x${get("height")}, needs 886x1920`);
   if (!(dur >= 15 && dur <= 30)) problems.push(`${n}: ${dur.toFixed(1)} s, needs 15-30 s`);
   if (statSync(path).size > 500 * 1024 * 1024) problems.push(`${n}: over 500 MB`);
-  return { path, name: `${String(i + 1).padStart(2, "0")}-${n}`, dur };
+  // deliver takes the device slot from a token in the file name, not from the video: IPHONE_67 is the 6.9" slot, which takes 886x1920.
+  return { path, name: `${String(i + 1).padStart(2, "0")}-${n.replace(/\.mp4$/i, "")}-IPHONE_67.mp4`, dur };
 }).filter(Boolean);
 
 if (problems.length) {
