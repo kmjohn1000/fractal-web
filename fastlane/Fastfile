@@ -94,7 +94,7 @@ platform :ios do
       api_key: asc_key,
       app_version: options[:version],
       app_previews_path: File.expand_path("previews", __dir__),
-      overwrite_previews: true,
+      overwrite_preview_videos: true,
       skip_binary_upload: true,
       skip_metadata: true,
       skip_screenshots: true,
