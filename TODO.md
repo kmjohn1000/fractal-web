@@ -159,6 +159,15 @@ privacy-label change.
 Help people find beautiful places, and give them more ways to see them.
 Buffalo/Lambda first (quick win; Celtic is done, 1.16.0); distance estimation before zoom-to-minibrot.
 
+- [ ] **Dive video (`v2-pro`, `src/render/dive-video.js`): measure the per-frame draw time on a real iPhone, then look for
+      speed-ups** (user question 2026-12-17; not approved to build). Encoding is not the bottleneck: the export already
+      renders offline and encodes with WebCodecs `VideoEncoder` (H.264) with backpressure; the draw dominates (Mac,
+      1080x1920, 383 frames, 2 passes: 128 s). Steps: (1) log the draw ms per frame on the oldest supported iPhone for a
+      1080p Normal dive to a deep target (the "deep 8K/dive timings" item is still open); (2) list which cases make
+      `keyframesUnavailable` fall back to full draws and how common they are, and whether any can be allowed; (3) try
+      fewer passes on fast mid-flight frames with the `#divepasses=N` flag. Anything that changes pixels needs the tier 3
+      checks and a side-by-side look.
+
 - [ ] **Translate the app's interface, Spanish first** (idea 2026-12-14; not
       approved. Spanish and French builds exist on the private 2.0 branches
       `v2-pro-es` and `v2-pro-fr` (the French one merged into `v2-pro`), not on
