@@ -2,7 +2,7 @@
 // reads:
 //   fastlane/screenshots/<locale>/<slot>_<shot>.png
 //
-//   node scripts/stage-screenshots.mjs [outDir]
+//   node scripts/stage-screenshots.mjs [outDir] [--captioned]
 //
 // /release only writes the shots that changed into listing/<version>/app/<slot>/
 // (an unchanged shot keeps the previous version's file), so the current set is
@@ -33,7 +33,14 @@ const SLOTS = {
 };
 
 const listingDir = resolve("listing");
-const outDir = resolve(process.argv[2] ?? "fastlane/screenshots");
+// --captioned stages the captioned images instead of the bare app screens (app/<slot>/): the same sizes and shot names, so
+// `fastlane listing screenshots:true` then uploads the captioned set. en-US takes listing/<version>/promo/<slot>/; the other locales take
+// promo-fr / promo-es / promo-de when `node scripts/store-screenshots.mjs <version> --lang=fr|es|de` has made them (fr-FR and fr-CA share
+// the French set, es-MX and es-ES the Spanish one), and the script stops if one is missing.
+const captioned = process.argv.includes("--captioned");
+const LANG_OF = { "fr-FR": "fr", "fr-CA": "fr", "es-MX": "es", "es-ES": "es", "de-DE": "de" };
+const kindOf = (locale) => (!captioned ? "app" : LANG_OF[locale] ? `promo-${LANG_OF[locale]}` : "promo");
+const outDir = resolve(process.argv.slice(2).find((a) => !a.startsWith("--")) ?? "fastlane/screenshots");
 
 const versions = readdirSync(listingDir)
   .filter((n) => /^\d+\.\d+\.\d+$/.test(n))
@@ -56,19 +63,22 @@ function pngSize(path) {
 }
 
 const problems = [];
-const chosen = []; // { slot, shot, path, version }
-for (const [slot, [w, h]] of Object.entries(SLOTS)) {
-  for (const shot of shots) {
-    const version = versions.find((v) => existsSync(join(listingDir, v, "app", slot, `${shot}.png`)));
-    if (!version) {
-      problems.push(`${slot} / ${shot}: not found in any listing/<version>/app/${slot}/`);
-      continue;
+const chosenBy = {}; // image folder -> [{ slot, shot, path, version }]
+for (const kind of new Set(LOCALES.map(kindOf))) {
+  chosenBy[kind] = [];
+  for (const [slot, [w, h]] of Object.entries(SLOTS)) {
+    for (const shot of shots) {
+      const version = versions.find((v) => existsSync(join(listingDir, v, kind, slot, `${shot}.png`)));
+      if (!version) {
+        problems.push(`${slot} / ${shot}: not found in any listing/<version>/${kind}/${slot}/`);
+        continue;
+      }
+      const path = join(listingDir, version, kind, slot, `${shot}.png`);
+      const size = pngSize(path);
+      if (!size) problems.push(`${path}: not a readable PNG`);
+      else if (size[0] !== w || size[1] !== h) problems.push(`${path}: ${size[0]}x${size[1]}, slot ${slot} needs ${w}x${h}`);
+      else chosenBy[kind].push({ slot, shot, path, version });
     }
-    const path = join(listingDir, version, "app", slot, `${shot}.png`);
-    const size = pngSize(path);
-    if (!size) problems.push(`${path}: not a readable PNG`);
-    else if (size[0] !== w || size[1] !== h) problems.push(`${path}: ${size[0]}x${size[1]}, slot ${slot} needs ${w}x${h}`);
-    else chosen.push({ slot, shot, path, version });
   }
 }
 
@@ -78,16 +88,20 @@ if (problems.length) {
   process.exit(1);
 }
 
+let total = 0;
 for (const locale of LOCALES) {
   const dir = join(outDir, locale);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  for (const c of chosen) copyFileSync(c.path, join(dir, `${c.slot}_${c.shot}.png`));
+  for (const c of chosenBy[kindOf(locale)]) { copyFileSync(c.path, join(dir, `${c.slot}_${c.shot}.png`)); total++; }
 }
 
 console.log(`Shot list from listing/${captionsVersion}/renders/captions.json (${shots.length} shots).`);
-for (const slot of Object.keys(SLOTS)) {
-  const from = [...new Set(chosen.filter((c) => c.slot === slot).map((c) => c.version))];
-  console.log(`  ${slot}: ${shots.length} shots, from ${from.join(", ")}`);
+for (const [kind, chosen] of Object.entries(chosenBy)) {
+  const locales = LOCALES.filter((l) => kindOf(l) === kind).join(", ");
+  for (const slot of Object.keys(SLOTS)) {
+    const from = [...new Set(chosen.filter((c) => c.slot === slot).map((c) => c.version))];
+    console.log(`  ${kind} / ${slot}: ${shots.length} shots, from ${from.join(", ")} (${locales})`);
+  }
 }
-console.log(`Staged ${chosen.length} images x ${LOCALES.length} locales (${chosen.length * LOCALES.length} files) in ${outDir}`);
+console.log(`Staged ${total} files for ${LOCALES.length} locales in ${outDir}`);
