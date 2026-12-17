@@ -81,6 +81,29 @@ platform :ios do
     )
   end
 
+  # App Preview videos only: fastlane previews version:2.0. Reads fastlane/previews/<locale>/*.mp4, staged by
+  # `node scripts/stage-previews.mjs <version>`. Replaces the previews of those locales on the editable version.
+  desc "Push only the App Preview videos to the editable App Store version"
+  lane :previews do |options|
+    UI.user_error!("No staged previews. Run: node scripts/stage-previews.mjs <version>") if Dir["previews/*/*.mp4"].empty?
+    UI.user_error!("Pass version:<label>, e.g. version:2.0") if options[:version].to_s.empty?
+    UI.important("#{Dir['previews/*/*.mp4'].size} preview videos staged for #{Dir['previews/*'].size} locales.")
+    UI.important("This REPLACES the existing App Previews of those locales on the editable version.")
+    UI.user_error!("Cancelled") unless UI.confirm("Replace the App Previews on version #{options[:version]}?")
+    upload_to_app_store(
+      api_key: asc_key,
+      app_version: options[:version],
+      app_previews_path: File.expand_path("previews", __dir__),
+      overwrite_previews: true,
+      skip_binary_upload: true,
+      skip_metadata: true,
+      skip_screenshots: true,
+      submit_for_review: false,
+      automatic_release: false,
+      run_precheck_before_submit: false
+    )
+  end
+
   desc "Push listing text (and, with screenshots:true, the screenshot set) to the editable App Store version"
   lane :listing do |options|
     unless Dir["metadata/*/name.txt"].any?

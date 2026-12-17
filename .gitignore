@@ -41,6 +41,7 @@ tests/baselines/
 # staged screenshots, run reports and the local API-key settings.
 fastlane/metadata/
 fastlane/screenshots/
+fastlane/previews/
 fastlane/report.xml
 fastlane/Preview.html
 fastlane/README.md
