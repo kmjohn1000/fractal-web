@@ -29,13 +29,25 @@
 #       hand: /release step 8 writes fastlane/metadata/ from listing-<v>.md
 #       (node scripts/listing-to-fastlane.mjs) and fastlane/screenshots/ from
 #       the listing/<version>/app/ folders (node scripts/stage-screenshots.mjs).
+#
+#   fastlane release version:<v> [ipa:path] [screenshots:true] [submit:false] [auto_release:true]
+#       The whole App Store release in one run, after one confirmation:
+#       regenerates fastlane/metadata/ from listing/<v>/listing-<v>.md, uploads
+#       the IPA (store-assets/<v>/ipa/App.ipa unless ipa: is given; skipped
+#       when App Store Connect already has that build), waits for processing,
+#       creates version <v> if it doesn't exist, selects the build, pushes the
+#       listing text (and with screenshots:true the staged screenshot set) and
+#       submits for review. submit:false stops before the submission.
+#       auto_release:true releases as soon as Apple approves; the default is a
+#       manual release. Screenshots and App Previews not replaced carry over
+#       from the previous version.
 
 opt_out_usage
 default_platform(:ios)
 
 REPO_ROOT = File.expand_path("..", __dir__)
 
-def asc_key
+def asc_key(spaceship: false)
   missing = %w[ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_PATH].select { |k| ENV[k].to_s.empty? }
   UI.user_error!("Set #{missing.join(', ')} (see the top of fastlane/Fastfile)") unless missing.empty?
   key_path = File.expand_path(ENV["ASC_KEY_PATH"])
@@ -44,7 +56,8 @@ def asc_key
     key_id: ENV["ASC_KEY_ID"],
     issuer_id: ENV["ASC_ISSUER_ID"],
     key_filepath: key_path,
-    in_house: false
+    in_house: false,
+    set_spaceship_token: spaceship
   )
 end
 
@@ -157,5 +170,104 @@ platform :ios do
       automatic_release: false,
       run_precheck_before_submit: false
     )
+  end
+
+  desc "The whole release: upload the IPA, wait for processing, create the version, select the build, push the listing, submit"
+  lane :release do |options|
+    version = options[:version].to_s
+    UI.user_error!("Pass version:<v>, e.g. version:2.0.1") if version.empty?
+    ipa = File.expand_path(options[:ipa] || File.join("store-assets", version, "ipa", "App.ipa"), REPO_ROOT)
+    UI.user_error!("No IPA at #{ipa}. Run /release first or pass ipa:<path>") unless File.exist?(ipa)
+    ipa_version = FastlaneCore::IpaFileAnalyser.fetch_app_version(ipa)
+    build_number = FastlaneCore::IpaFileAnalyser.fetch_app_build(ipa).to_s
+    UI.user_error!("The IPA is version #{ipa_version}, not #{version}") unless ipa_version == version
+    listing_md = File.join(REPO_ROOT, "listing", version, "listing-#{version}.md")
+    UI.user_error!("No listing file at #{listing_md}") unless File.exist?(listing_md)
+    with_shots = options[:screenshots].to_s == "true"
+    submit = options[:submit].to_s != "false"
+    auto_release = options[:auto_release].to_s == "true"
+
+    # The listing file is the single source of the text: regenerate fastlane/metadata/ from it, so the text
+    # sent is this version's even when an older version's metadata was staged last.
+    Dir.chdir(REPO_ROOT) { sh("node", "scripts/listing-to-fastlane.mjs", listing_md) }
+    if with_shots
+      staged = Dir["screenshots/*/*.png"]
+      UI.user_error!("No staged screenshots. Run: node scripts/stage-screenshots.mjs [--captioned]") if staged.empty?
+    end
+
+    key = asc_key(spaceship: true)
+    platform = Spaceship::ConnectAPI::Platform::IOS
+    bundle_id = CredentialsManager::AppfileConfig.try_fetch_value(:app_identifier)
+    app = Spaceship::ConnectAPI::App.find(bundle_id)
+    UI.user_error!("No app #{bundle_id} on App Store Connect") unless app
+    # deliver renames whatever version is editable to the one asked for; refuse instead of renaming another one.
+    edit = app.get_edit_app_store_version(platform: platform)
+    if edit && edit.version_string != version
+      UI.user_error!("App Store Connect already has an editable version #{edit.version_string} (#{edit.app_store_state}). " \
+                     "Finish or delete it there first; this lane won't rename it to #{version}.")
+    end
+    find_build = lambda do
+      Spaceship::ConnectAPI::Build.all(app_id: app.id, version: version, build_number: build_number, platform: platform).first
+    end
+    existing = find_build.call
+
+    UI.header("Release #{version} (build #{build_number})")
+    UI.message("IPA: #{ipa} (#{(File.size(ipa) / 1_000_000.0).round(1)} MB)")
+    UI.message(existing ? "Build #{build_number}: already on App Store Connect (#{existing.processing_state}), not uploaded again" :
+                          "Build #{build_number}: will be uploaded")
+    UI.message(edit ? "Version #{version}: exists (#{edit.app_store_state})" : "Version #{version}: will be created")
+    UI.message("Listing text: from #{listing_md}, every locale in fastlane/metadata/")
+    if with_shots
+      locales = staged.map { |f| File.basename(File.dirname(f)) }.uniq.sort
+      UI.important("Screenshots: #{staged.size} staged for #{locales.join(', ')}; the existing ones of those locales are DELETED first")
+    else
+      UI.message("Screenshots and App Previews: unchanged (they carry over from the previous version)")
+    end
+    UI.message("Release after approval: #{auto_release ? 'automatic' : 'manual (you press Release)'}")
+    if submit
+      UI.important("Then SUBMIT #{version} for review")
+    else
+      UI.message("No submission (submit:false)")
+    end
+    UI.user_error!("Cancelled") unless UI.confirm("Do all of the above?")
+
+    unless existing
+      upload_to_testflight(api_key: key, ipa: ipa, skip_waiting_for_build_processing: true)
+    end
+    UI.message("Waiting for App Store Connect to finish processing build #{build_number} (often 5 to 30 minutes)...")
+    FastlaneCore::BuildWatcher.wait_for_build_processing_to_be_complete(
+      app_id: app.id,
+      platform: "ios",
+      app_version: version,
+      build_version: build_number,
+      poll_interval: 30,
+      timeout_duration: 2 * 60 * 60,
+      return_spaceship_testflight_build: false
+    )
+    build = find_build.call
+    unless build && build.processing_state == "VALID"
+      UI.user_error!("Build #{build_number} is #{build ? build.processing_state : 'missing'} on App Store Connect, not VALID; stopping")
+    end
+
+    # deliver only attaches a build when it submits, so attach it here: with submit:false the version is still complete.
+    app.ensure_version!(version, platform: platform)
+    edit = app.get_edit_app_store_version(platform: platform)
+    edit.select_build(build_id: build.id)
+    UI.success("Version #{version} has build #{build_number}")
+
+    upload_to_app_store(
+      api_key: key,
+      app_version: version,
+      build_number: build_number,
+      skip_binary_upload: true,
+      skip_screenshots: !with_shots,
+      overwrite_screenshots: with_shots,
+      force: true, # the one confirmation above replaces deliver's HTML preview prompt
+      submit_for_review: submit,
+      automatic_release: auto_release,
+      submission_information: { export_compliance_uses_encryption: false },
+      run_precheck_before_submit: false
+    )
+    UI.success(submit ? "#{version} (#{build_number}) submitted for review" : "#{version} (#{build_number}) is ready; submit it in App Store Connect")
   end
 end
